@@ -1,30 +1,14 @@
-import pg from 'pg';
 import { randomUUID } from 'node:crypto';
+import { sha256 } from '../src/auth.ts';
+import { db } from '../src/db.ts';
+import { migrate } from '../src/migrate.ts';
 
-// Each test run gets a fresh database on the local docker Postgres (docker compose up -d).
-const admin = 'postgres://aether:aether@localhost:5480/aether';
-// Test files run in parallel processes: one database per process.
-const nom = `aether_test_${process.pid}`;
-const c = new pg.Client(admin);
-await c.connect();
-await c.query(`DROP DATABASE IF EXISTS ${nom} WITH (FORCE)`);
-await c.query(`CREATE DATABASE ${nom}`);
-await c.end();
-delete process.env.DATABASE_URL_UNPOOLED;
-process.env.DATABASE_URL = admin.replace(/\/aether$/, `/${nom}`);
+// Runs inside the test database created by test/setup.ts.
+if (!process.env.DATABASE_URL?.includes('aether_test_')) throw new Error('run tests with npm test (test/setup.ts)');
+await migrate();
 
-export const { db } = await import('../src/db.ts');
-export const { sha256 } = await import('../src/auth.ts');
-await (await import('../src/migrate.ts')).migrate();
-export const { buildApp } = await import('../src/app.ts');
-
-// Drop this run's database when the test file finishes.
-process.once('beforeExit', async () => {
-  const c = new pg.Client(admin);
-  await c.connect();
-  await c.query(`DROP DATABASE IF EXISTS ${nom} WITH (FORCE)`);
-  await c.end();
-});
+export { buildApp } from '../src/app.ts';
+export { db, sha256 };
 
 export async function org(nom: string) {
   return (await db.query("INSERT INTO organisations (nom, metier) VALUES ($1, 'cabinet_comptable') RETURNING id", [nom])).rows[0].id as string;
