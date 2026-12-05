@@ -54,7 +54,7 @@ export function fixture() {
     reglages: {
       qui_decide: 'dirigeant', delai_minutes: 15, sans_reponse: 'bloquer',
       heures_calmes: { debut: '19:00', fin: '08:00', week_end: true },
-      toujours_bloque: ['envoi_externe', 'suppression_massive'], destinataires_rapport: ['p-claire'],
+      toujours_bloque: [], destinataires_rapport: ['p-claire'],
     },
     regles: [
       { cle: 'config_hooks', libelle: 'Modifier la configuration d’Aether ou des hooks', verdict: 'bloque', reglable: false },

@@ -190,7 +190,7 @@ Un par organisation.
 | `delai_minutes` | 5, 15 ou 30 | 15 |
 | `sans_reponse` | enum `bloquer`, `laisser_passer` | `bloquer` |
 | `heures_calmes` | objet `{debut: "19:00", fin: "08:00", week_end: true}` ou null | 19 h – 8 h et week-end |
-| `toujours_bloque` | liste de clés de règles | `envoi_externe`, `suppression_massive` |
+| `toujours_bloque` | liste de clés de règles | `[]` : envoi externe et suppression en masse demandent l'accord du dirigeant (alerte sur le téléphone) ; il peut les passer en « Toujours bloqué » |
 | `destinataires_rapport` | liste d'uuid | Le dirigeant |
 
 ### Alerte
