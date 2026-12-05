@@ -4,6 +4,7 @@ import { visiblePages, type Page } from './access.ts';
 import { api, type Inscription } from './api.ts';
 import { HomePage } from './HomePage.tsx';
 import { EquipePage } from './EquipePage.tsx';
+import { HistoriquePage } from './HistoriquePage.tsx';
 import { closeSession, forgetSessionOnDevice, isAuthError, PENDING_SIGNUP_KEY, readPendingSignup, savePendingSignup, STORAGE_KEY, type PendingSignup } from './session.ts';
 import type { Moi, Session } from './types.ts';
 
@@ -242,7 +243,7 @@ function AppShell({ account, onLogout, onForget }: { account: Account; onLogout:
         {!isEmployee && allowedPages.includes(page) && page !== 'accueil' && <div className="app-content__heading"><div><span className="ae-surtitre">{isProvider ? 'Vue prestataire' : 'Votre console'}</span><h1 className="ae-titre">{titles[page]}</h1></div><span className="app-user">{account.personne.nom}</span></div>}
         {isProvider && <p className="provider-note">Vous voyez uniquement les informations nécessaires au suivi de cette entreprise.</p>}
         {page === 'accueil' && allowedPages.includes('accueil') && organisation && <HomePage key={organisation.id} token={account.token} organisationId={organisation.id} isProvider={isProvider} />}
-        {page === 'historique' && allowedPages.includes('historique') && <section className="ae-carte placeholder"><h2 className="ae-titre">Les actions de vos assistants d'IA</h2><p>Retrouvez ici les actions vérifiées et les décisions prises.</p></section>}
+        {page === 'historique' && allowedPages.includes('historique') && organisation && <HistoriquePage key={organisation.id} token={account.token} organisationId={organisation.id} isProvider={isProvider} personneId={account.personne.id} />}
         {page === 'equipe' && allowedPages.includes('equipe') && organisation && <EquipePage key={organisation.id} token={account.token} organisation={organisation} dirigeant={account.personne} />}
         {page === 'reglages' && allowedPages.includes('reglages') && <section className="ae-carte placeholder"><h2 className="ae-titre">Vos préférences</h2><p>Choisissez bientôt qui reçoit les demandes et à quel moment.</p></section>}
       </main>

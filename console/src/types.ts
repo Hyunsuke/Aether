@@ -93,3 +93,61 @@ export interface LienInstallation {
   url: string;
   expire_le: string;
 }
+
+export type FiltreActions = 'tout' | 'retenues' | 'bloquees' | 'autorisees';
+export type ResultatDecision = 'autorisee' | 'refusee' | 'expiree' | 'annulee';
+
+export interface Decision {
+  id: string;
+  action_id: string;
+  question: string;
+  pourquoi: string;
+  conseil: 'bloquer' | 'autoriser';
+  mot_du_salarie: string | null;
+  expire_le: string;
+  resultat: ResultatDecision | null;
+  par: string | null;
+  via: 'telephone' | 'console' | 'delai' | 'disjoncteur' | null;
+  decidee_le: string | null;
+  revisable_jusquau: string | null;
+}
+
+export interface Action {
+  id: string;
+  poste: { id: string; nom: string };
+  agent: 'claude-code' | 'cursor' | 'gemini-cli' | 'codex';
+  type: 'commande' | 'lecture' | 'ecriture' | 'suppression' | 'envoi' | 'web' | 'outil_mcp' | 'sous_agent' | 'autre';
+  resume: string;
+  destination: string | null;
+  regle: string | null;
+  verdict: Statut;
+  etat: 'autorisee' | 'refusee' | 'en_attente' | 'expiree';
+  decision: Decision | null;
+  cree_le: string;
+}
+
+export interface PageActions {
+  actions: Action[];
+  suivant: string | null;
+}
+
+// Forme conservée par la console après projection de la réponse du service.
+// Les chaînes techniques ne sont gardées que dans `details` pour le prestataire.
+export type DecisionVue = Pick<Decision, 'id' | 'action_id' | 'resultat' | 'par' | 'via' | 'decidee_le' | 'revisable_jusquau'>;
+
+export interface ActionVue {
+  id: string;
+  poste: { nom: string };
+  agent: Action['agent'];
+  etat: Action['etat'];
+  decision: DecisionVue | null;
+  cree_le: string;
+  libelle_action: string;
+  libelle_regle: string;
+  details?: { resume: string; destination: string | null; regle: string | null; poste_id: string; question: string | null; pourquoi: string | null };
+}
+
+export interface PageActionsVue {
+  actions: ActionVue[];
+  suivant: string | null;
+}
