@@ -1,8 +1,8 @@
 # Hooks de test : Cursor, Gemini CLI, Codex
 
-Issue #9. Chaque dossier est un mini-projet dont le hook refuse toute action qui mentionne `verif-portail.example`. **Non exécutés à ce jour** : à lancer au début de #19 (Cursor) et #29 (Gemini CLI, Codex).
+Issue #9. Chaque dossier est un mini-projet dont le hook refuse toute action qui mentionne `verif-portail.example`. **Exécutés le 5 décembre 2026 dans Cursor (Grok Build) et Codex** : refus, passage et panne conformes. Gemini CLI non testé. Résultats : `../../hooks-autres-agents.md`.
 
-Chaque appel du hook est noté dans `$TMPDIR/aether-hook-test.log`.
+Chaque appel du hook est noté dans `journal.log`, à côté du script.
 
 | Agent | Dossier | Lancer | Demande à faire |
 |---|---|---|---|
