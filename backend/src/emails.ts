@@ -6,6 +6,10 @@ export type Email = { a: string; sujet: string; texte: string; lien?: string; ht
 
 export const envoyes: Email[] = [];
 
+// The demo password is public: a demo organisation may only write to fictitious .example addresses,
+// or anyone could make Aether email any address.
+export const envoiPermis = (demo: boolean, a: string) => !demo || /\.example$/i.test(a);
+
 const echapper = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 // Plain HTML version of a text email: paragraphs, then the link as a violet button.
@@ -21,7 +25,8 @@ function enHtml({ texte, lien }: Email) {
 export async function envoyerEmail(m: Email): Promise<boolean> {
   const cle = process.env.BREVO_API_KEY;
   const expediteur = process.env.EMAIL_EXPEDITEUR;
-  if (!cle || !expediteur) {
+  // .example addresses (demo data) never exist: keep them out of Brevo to avoid bounces.
+  if (!cle || !expediteur || /\.example$/i.test(m.a)) {
     envoyes.push(m);
     if (process.env.NODE_ENV !== 'test') console.log(`email (not sent, no BREVO_API_KEY) to ${m.a}: ${m.sujet}${m.lien ? ` → ${m.lien}` : ''}`);
     return true;

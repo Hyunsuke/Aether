@@ -60,7 +60,13 @@ async function appliquer(c: pg.PoolClient, posteId: string, e: Evenement) {
       const ias = (d.ias ?? []) as IaInventaire[];
       if (!Array.isArray(ias)) throw new Error('ias must be a list');
       // The inventory replaces the previous one; the leader's choices win over the agent's proposal.
-      await c.query('DELETE FROM ias WHERE poste_id = $1 AND NOT (cle = ANY($2))', [posteId, ias.map((i) => i.cle)]);
+      // Kept even when missing from it: AIs found by ia.inconnue (editeur 'Inconnu', Henri) and any AI
+      // the leader already judged, so a choice or an alert is never lost and never repeated.
+      await c.query(
+        `DELETE FROM ias WHERE poste_id = $1 AND NOT (cle = ANY($2))
+           AND editeur <> 'Inconnu' AND validee_le IS NULL AND statut <> 'bloque'`,
+        [posteId, ias.map((i) => i.cle)],
+      );
       for (const i of ias) {
         await c.query(
           `INSERT INTO ias (poste_id, cle, nom, editeur, categorie, indices, statut, pourquoi, correction, controle, details_techniques, fournisseurs)

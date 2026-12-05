@@ -177,7 +177,9 @@ export function comptesRoutes(app: FastifyInstance) {
         return reply.code(403).send({ erreur: 'Email pas encore vérifié : un nouveau code vient de vous être envoyé' });
       }
       // First login, or no phone subscribed yet: nothing to confirm on.
-      if (!p.appareils_notification.length) return ouvrirSession(p.id);
+      // shortcut: « C'est moi » stays off until the phone page can confirm (/connexion/{id}, Henri #11);
+      // without it a subscribed person could never log in again. Set CONFIRMATION_TELEPHONE=1 once it ships.
+      if (!p.appareils_notification.length || process.env.CONFIRMATION_TELEPHONE !== '1') return ouvrirSession(p.id);
       const d = await db.query('INSERT INTO demandes_connexion (personne_id, lieu) VALUES ($1, $2) RETURNING id, lieu', [p.id, lieu(req.headers['user-agent'])]);
       await notifierConnexion(p.id, p.organisation_id, d.rows[0].id);
       return { etat: 'en_attente', demande_id: d.rows[0].id, lieu: d.rows[0].lieu };

@@ -48,8 +48,11 @@ async function creer(c: { query: typeof db.query }, maintenant: number) {
     );
   }
   await c.query('INSERT INTO acces (personne_id, organisation_id, peut_decider) VALUES ($1, $2, true)', [DEMO.bertin, DEMO.morel]);
-  await c.query('INSERT INTO sessions (jeton_hash, personne_id) VALUES ($1, $2), ($3, $4)',
-    [sha256(DEMO.sessions.claire), DEMO.claire, sha256(DEMO.sessions.bertin), DEMO.bertin]);
+  // Ready-made sessions for local development only: in production they would be public keys to the demo.
+  if (process.env.NODE_ENV !== 'production') {
+    await c.query('INSERT INTO sessions (jeton_hash, personne_id) VALUES ($1, $2), ($3, $4)',
+      [sha256(DEMO.sessions.claire), DEMO.claire, sha256(DEMO.sessions.bertin), DEMO.bertin]);
+  }
   await c.query(
     `INSERT INTO reglages (organisation_id, qui_decide, delai_minutes, sans_reponse, toujours_bloque, destinataires_rapport) VALUES ($1, 'dirigeant', 15, 'bloquer', '{}', $2)`,
     [DEMO.morel, [DEMO.claire]],

@@ -128,6 +128,11 @@ export function actionsRoutes(app: FastifyInstance) {
     async (req, reply) => {
       const q = req.query;
       if (!(await canAccess(req.personne!, q.organisation_id))) return refuse(reply);
+      // An unknown cursor (deleted by a demo reset, other organisation) is an error, not an empty page.
+      if (q.apres) {
+        const curseur = await db.query('SELECT 1 FROM actions a JOIN postes po ON po.id = a.poste_id WHERE a.id = $1 AND po.organisation_id = $2', [q.apres, q.organisation_id]);
+        if (!curseur.rowCount) return reply.code(400).send({ erreur: 'Curseur de pagination inconnu' });
+      }
       const filtres: Record<string, string> = {
         retenues: "a.verdict = 'a_regarder'",
         bloquees: "a.etat IN ('refusee', 'expiree')",
@@ -272,7 +277,8 @@ export function actionsRoutes(app: FastifyInstance) {
     if (ia.correction === null) return reply.code(409).send({ erreur: 'Aether ne sait pas corriger celle-ci.' });
     const { rows } = await db.query(
       `INSERT INTO commandes (poste_id, type, parametres, creee_par) VALUES ($1, 'corriger', $2, $3) RETURNING id, type, parametres, etat, creee_le`,
-      [ia.poste_id, { ia_cle: ia.cle }, req.personne!.id],
+      // The correction to apply travels with the command, as in docs/data-model.md.
+      [ia.poste_id, { ia_cle: ia.cle, correction: ia.correction }, req.personne!.id],
     );
     return reply.code(201).send(rows[0]);
   });

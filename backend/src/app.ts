@@ -4,7 +4,7 @@ import { authenticate, canAccess, orgQuery, PERSONNE_COLS, peutDecider, type Per
 import { actionsRoutes } from './actions.ts';
 import { creerLienInstallation, postesDe, postesRoutes } from './postes.ts';
 import { CONSOLE_URL } from './services.ts';
-import { accesPrestataire, envoyerEmail, invitationSalarie } from './emails.ts';
+import { accesPrestataire, envoiPermis, envoyerEmail, invitationSalarie } from './emails.ts';
 import { comptesRoutes } from './comptes.ts';
 import { db } from './db.ts';
 
@@ -30,11 +30,31 @@ export function buildApp() {
     const p = req.personne!;
     const { rows } = await db.query(
       `SELECT id, nom, metier, postes_prevus, disjoncteur_ouvert, demo FROM organisations
-       WHERE id = $1 OR id IN (SELECT organisation_id FROM acces WHERE personne_id = $2) ORDER BY nom`,
+       WHERE id = $1 OR id IN (SELECT organisation_id FROM acces WHERE personne_id = $2 AND acceptee_le IS NOT NULL) ORDER BY nom`,
       [p.organisation_id, p.id],
     );
-    return { personne: p, organisations: rows };
+    // Organisations that added this provider and wait for an answer.
+    const invitations = await db.query(
+      'SELECT o.id, o.nom FROM acces a JOIN organisations o ON o.id = a.organisation_id WHERE a.personne_id = $1 AND a.acceptee_le IS NULL ORDER BY o.nom',
+      [p.id],
+    );
+    return { personne: p, organisations: rows, invitations: invitations.rows };
   });
+
+  // A provider accepts or declines an organisation that added them by email.
+  for (const choix of ['accepter', 'refuser'] as const) {
+    app.post<{ Params: { organisation_id: string } }>(
+      `/v1/moi/invitations/:organisation_id/${choix}`,
+      { schema: { params: { type: 'object', properties: { organisation_id: { type: 'string', format: 'uuid' } } } } },
+      async (req, reply) => {
+        const r = choix === 'accepter'
+          ? await db.query('UPDATE acces SET acceptee_le = now() WHERE personne_id = $1 AND organisation_id = $2 AND acceptee_le IS NULL', [req.personne!.id, req.params.organisation_id])
+          : await db.query('DELETE FROM acces WHERE personne_id = $1 AND organisation_id = $2 AND acceptee_le IS NULL', [req.personne!.id, req.params.organisation_id]);
+        return r.rowCount ? reply.code(204).send() : reply.code(404).send({ erreur: 'Invitation inconnue' });
+      },
+    );
+  }
+
 
   app.get<{ Querystring: { organisation_id: string } }>('/v1/organisation/accueil', { schema: { querystring: orgQuery } }, async (req, reply) => {
     const orgId = req.query.organisation_id;
@@ -57,19 +77,21 @@ export function buildApp() {
       postesDe(orgId),
       db.query(
         `SELECT ${PERSONNE_COLS} FROM personnes p
-         WHERE p.role = 'prestataire' AND (p.organisation_id = $1 OR p.id IN (SELECT personne_id FROM acces WHERE organisation_id = $1))
+         WHERE p.role = 'prestataire' AND p.partie_le IS NULL AND (p.organisation_id = $1 OR p.id IN (SELECT personne_id FROM acces WHERE organisation_id = $1 AND acceptee_le IS NOT NULL))
          ORDER BY p.cree_le LIMIT 1`,
         [orgId],
       ),
     ]);
     const n = ias.rowCount ?? 0;
+    // Technical details are for the provider only, as in GET /v1/ias (Romain, #22).
+    const pourPrestataire = req.personne!.role === 'prestataire';
     return {
       phrase: n ? `${n} chose${n > 1 ? 's' : ''} à regarder` : 'Tout est en ordre',
       a_regarder: ias.rows.map((ia) => ({
-        ia,
+        ia: { ...ia, details_techniques: pourPrestataire ? ia.details_techniques : [] },
         titre: ia.pourquoi,
         explication: ia.correction ?? '',
-        detail_technique: ia.details_techniques.join(' · '),
+        detail_technique: pourPrestataire ? ia.details_techniques.join(' · ') : '',
         peut_corriger: ia.correction !== null,
       })),
       semaine: semaine.rows[0],
@@ -87,7 +109,8 @@ export function buildApp() {
 
   // Employees get the install link and the information note. Returns whether the email left.
   async function inviterSalarie(personneId: string, par: Personne) {
-    const p = (await db.query('SELECT p.id, p.organisation_id, p.nom, p.email, p.note_code, o.nom AS organisation FROM personnes p JOIN organisations o ON o.id = p.organisation_id WHERE p.id = $1', [personneId])).rows[0];
+    const p = (await db.query('SELECT p.id, p.organisation_id, p.nom, p.email, p.note_code, o.nom AS organisation, o.demo FROM personnes p JOIN organisations o ON o.id = p.organisation_id WHERE p.id = $1', [personneId])).rows[0];
+    if (!envoiPermis(p.demo, p.email)) return false;
     return envoyerEmail(invitationSalarie({
       a: p.email,
       prenom: p.nom.split(' ')[0],
@@ -117,14 +140,15 @@ export function buildApp() {
     async (req, reply) => {
       const orgId = req.query.organisation_id;
       if (!(await peutDecider(req.personne!, orgId))) return reply.code(403).send({ erreur: 'Seuls le dirigeant ou le prestataire peuvent ajouter quelqu’un.' });
-      // A provider already registered elsewhere is linked through acces, not duplicated (Romain, #23).
+      // A provider already registered elsewhere is invited, not duplicated (Romain, #23). They see and
+      // decide for this organisation only after accepting; nothing about their own organisation is returned.
       if (req.body.role === 'prestataire') {
-        const existant = (await db.query(`SELECT ${PERSONNE_COLS} FROM personnes p WHERE lower(p.email) = lower($1) AND p.role = 'prestataire'`, [req.body.email])).rows[0];
+        const existant = (await db.query(`SELECT ${PERSONNE_COLS} FROM personnes p WHERE lower(p.email) = lower($1) AND p.role = 'prestataire' AND p.partie_le IS NULL`, [req.body.email])).rows[0];
         if (existant && existant.organisation_id !== orgId) {
-          await db.query('INSERT INTO acces (personne_id, organisation_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [existant.id, orgId]);
-          const org = (await db.query('SELECT nom FROM organisations WHERE id = $1', [orgId])).rows[0];
-          const invitation_envoyee = await envoyerEmail(accesPrestataire(existant.email, req.personne!.nom, org.nom, CONSOLE_URL));
-          return reply.code(201).send({ ...existant, invitation_envoyee });
+          await db.query('INSERT INTO acces (personne_id, organisation_id, acceptee_le) VALUES ($1, $2, NULL) ON CONFLICT DO NOTHING', [existant.id, orgId]);
+          const org = (await db.query('SELECT nom, demo FROM organisations WHERE id = $1', [orgId])).rows[0];
+          const invitation_envoyee = envoiPermis(org.demo, existant.email) && (await envoyerEmail(accesPrestataire(existant.email, req.personne!.nom, org.nom, `${CONSOLE_URL}/invitations`)));
+          return reply.code(201).send({ id: existant.id, nom: req.body.nom, email: req.body.email, role: 'prestataire', note_lue_le: null, invitation_envoyee });
         }
       }
       try {
@@ -148,7 +172,7 @@ export function buildApp() {
     '/v1/personnes/:personne_id/renvoyer',
     { schema: { params: { type: 'object', properties: { personne_id: { type: 'string', format: 'uuid' } } } } },
     async (req, reply) => {
-      const p = (await db.query('SELECT organisation_id, role FROM personnes WHERE id = $1', [req.params.personne_id])).rows[0];
+      const p = (await db.query('SELECT organisation_id, role FROM personnes WHERE id = $1 AND partie_le IS NULL', [req.params.personne_id])).rows[0];
       if (!p || !(await canAccess(req.personne!, p.organisation_id))) return reply.code(404).send({ erreur: 'Personne inconnue' });
       if (!(await peutDecider(req.personne!, p.organisation_id))) return reply.code(403).send({ erreur: 'Seuls le dirigeant ou le prestataire peuvent le faire.' });
       if (p.role !== 'salarie') return reply.code(409).send({ erreur: 'Seuls les salariés reçoivent la note et le lien d’installation.' });
@@ -184,6 +208,8 @@ export function buildApp() {
         }
         await c.query('UPDATE personnes SET partie_le = now() WHERE id = $1', [id]);
         await c.query('DELETE FROM sessions WHERE personne_id = $1', [id]);
+        // A provider of this company also stops being asked to decide for its clients.
+        await c.query('DELETE FROM acces WHERE personne_id = $1', [id]);
         const macs = (await c.query('UPDATE postes SET personne_id = NULL WHERE personne_id = $1 RETURNING id', [id])).rows.map((r) => r.id);
         await c.query('UPDATE actions SET archivee_le = now() WHERE poste_id = ANY($1) AND archivee_le IS NULL', [macs]);
         await c.query('COMMIT');

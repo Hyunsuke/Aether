@@ -1,3 +1,5 @@
+// The « C'est moi » flow is tested as it will run once the phone page confirms.
+process.env.CONFIRMATION_TELEPHONE = '1';
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildApp, db } from './helpers.ts';

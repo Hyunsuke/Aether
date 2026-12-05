@@ -57,13 +57,13 @@ export async function authenticate(req: FastifyRequest, reply: FastifyReply) {
 export async function peutDecider(personne: Personne, organisationId: string) {
   if (personne.role === 'salarie') return false;
   if (personne.organisation_id === organisationId) return true;
-  const { rowCount } = await db.query('SELECT 1 FROM acces WHERE personne_id = $1 AND organisation_id = $2 AND peut_decider', [personne.id, organisationId]);
+  const { rowCount } = await db.query('SELECT 1 FROM acces WHERE personne_id = $1 AND organisation_id = $2 AND peut_decider AND acceptee_le IS NOT NULL', [personne.id, organisationId]);
   return rowCount === 1;
 }
 
-// Own organisation, or a client organisation granted to a provider through acces.
+// Own organisation, or a client organisation granted to a provider through acces (once accepted).
 export async function canAccess(personne: Personne, organisationId: string) {
   if (personne.organisation_id === organisationId) return true;
-  const { rowCount } = await db.query('SELECT 1 FROM acces WHERE personne_id = $1 AND organisation_id = $2', [personne.id, organisationId]);
+  const { rowCount } = await db.query('SELECT 1 FROM acces WHERE personne_id = $1 AND organisation_id = $2 AND acceptee_le IS NOT NULL', [personne.id, organisationId]);
   return rowCount === 1;
 }

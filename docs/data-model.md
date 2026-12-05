@@ -75,6 +75,7 @@ Relie un prestataire aux organisations dont il s'occupe.
 | `personne_id` | uuid | Rôle `prestataire` |
 | `organisation_id` | uuid | Organisation cliente |
 | `peut_decider` | booléen | Reçoit les demandes d'accord |
+| `acceptee_le` | date ou null | Null tant que le prestataire ajouté par email n'a pas accepté : il ne voit rien et ne décide pas |
 
 ### Poste
 

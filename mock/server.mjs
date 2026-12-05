@@ -338,17 +338,19 @@ route('POST', '/v1/evenements', 'poste', async (req, res, p, body, poste) => {
     const d = e.donnees ?? {};
     if (e.type === 'poste.signal') { poste.version_agent = d.version_agent ?? poste.version_agent; poste.agents_branches = d.agents_branches ?? poste.agents_branches; }
     if (e.type === 'poste.inventaire') {
-      // L'inventaire remplace le précédent ; les choix du dirigeant l'emportent.
+      // L'inventaire remplace le précédent ; les choix du dirigeant l'emportent. Comme le service, on garde
+      // les IA trouvées par ia.inconnue (éditeur « Inconnu ») et celles déjà jugées, même absentes.
       const anciennes = [...m.ias.values()].filter((i) => i.poste_id === poste.id);
-      for (const a of anciennes) m.ias.delete(a.id);
+      for (const a of anciennes) if (a.editeur !== 'Inconnu' && !a.validee_le && a.statut !== 'bloque') m.ias.delete(a.id);
       for (const ia of d.ias ?? []) {
         const avant = anciennes.find((a) => a.cle === ia.cle);
         const iid = avant?.id ?? id();
         const statut = avant?.statut === 'bloque' ? 'bloque' : avant?.validee_le ? 'ok' : (ia.statut_propose ?? 'a_regarder');
         const { statut_propose, ...donnees } = ia;
-        m.ias.set(iid, { ...avant, id: iid, poste_id: poste.id, organisation_id: poste.organisation_id, editeur: '', indices: [], pourquoi: '', correction: null,
-          details_techniques: [], fournisseurs: [], premiere_vue_le: avant?.premiere_vue_le ?? now(), validee_par: null, validee_le: null, alerte_envoyee_le: now(),
-          ...donnees, statut, derniere_vue_le: now() });
+        // Valeurs par défaut d'abord : la validation déjà donnée (avant) l'emporte.
+        m.ias.set(iid, { editeur: '', indices: [], pourquoi: '', correction: null, details_techniques: [], fournisseurs: [], premiere_vue_le: now(),
+          validee_par: null, validee_le: null, alerte_envoyee_le: now(), ...avant, ...donnees,
+          id: iid, poste_id: poste.id, organisation_id: poste.organisation_id, statut, derniere_vue_le: now() });
       }
     }
     if (e.type === 'commande.resultat') {
@@ -377,13 +379,18 @@ route('GET', '/v1/actions', 'session', async (req, res, p, b, s, url) => {
   const posteId = url.searchParams.get('poste_id');
   const archives = url.searchParams.get('archives') === 'true';
   const apres = url.searchParams.get('apres');
-  let liste = [...m.actions.values()].sort((x, y) => y.cree_le.localeCompare(x.cree_le));
+  let liste = [...m.actions.values()].sort((x, y) => y.cree_le.localeCompare(x.cree_le) || y.id.localeCompare(x.id));
   if (filtre === 'retenues') liste = liste.filter((a) => a.verdict === 'a_regarder');
   if (filtre === 'bloquees') liste = liste.filter((a) => a.etat === 'refusee' || a.etat === 'expiree');
   if (filtre === 'autorisees') liste = liste.filter((a) => a.etat === 'autorisee');
   if (posteId) liste = liste.filter((a) => a.poste_id === posteId);
   if (!archives) liste = liste.filter((a) => !a.archivee_le);
-  if (apres) liste = liste.slice(liste.findIndex((a) => a.id === apres) + 1);
+  if (apres) {
+    // Comme le service : tout ce qui est plus ancien que le curseur, quel que soit le filtre.
+    const cur = m.actions.get(apres);
+    if (!cur) return send(res, 400, { erreur: 'Curseur de pagination inconnu' });
+    liste = liste.filter((a) => a.cree_le < cur.cree_le || (a.cree_le === cur.cree_le && a.id < cur.id));
+  }
   const page = liste.slice(0, 50);
   const prestataire = personne(s)?.role === 'prestataire';
   const decisions = [...m.decisions.values()];
@@ -439,7 +446,7 @@ route('POST', '/v1/ias/{ia_id}/corriger', 'session', async (req, res, p, b, s) =
   if (!ia) return send(res, 404, { erreur: 'IA inconnue.' });
   if (!decideur(s)) return send(res, 403, { erreur: 'Seuls le dirigeant ou le prestataire peuvent le faire.' });
   if (ia.correction === null) return send(res, 409, { erreur: 'Aether ne sait pas corriger celle-ci.' });
-  const c = { id: id(), poste_id: ia.poste_id, type: 'corriger', parametres: { ia_cle: ia.cle }, etat: 'en_attente', creee_par: s, creee_le: now() };
+  const c = { id: id(), poste_id: ia.poste_id, type: 'corriger', parametres: { ia_cle: ia.cle, correction: ia.correction }, etat: 'en_attente', creee_par: s, creee_le: now() };
   m.commandes.push(c);
   send(res, 201, commandeVue(c));
 });

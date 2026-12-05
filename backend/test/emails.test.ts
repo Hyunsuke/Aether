@@ -51,12 +51,12 @@ test('Brevo: payload, success, refusal and network failure', async () => {
   let reponse: () => Promise<Response> = async () => new Response('{}', { status: 201 });
   globalThis.fetch = (async (url: string, init: RequestInit) => { appels.push({ url, init }); return reponse(); }) as typeof fetch;
   try {
-    const m = { a: 'claire@morel.example', sujet: 'Sujet', texte: 'Bonjour <Claire>\n\nSuite', lien: 'https://c.example/x' };
+    const m = { a: 'claire@morel.test', sujet: 'Sujet', texte: 'Bonjour <Claire>\n\nSuite', lien: 'https://c.example/x' };
     assert.equal(await envoyerEmail(m), true);
     const corps = JSON.parse(appels[0].init.body as string);
     assert.equal(appels[0].url, 'https://api.brevo.com/v3/smtp/email');
     assert.equal((appels[0].init.headers as Record<string, string>)['api-key'], 'cle-de-test');
-    assert.deepEqual(corps.to, [{ email: 'claire@morel.example' }]);
+    assert.deepEqual(corps.to, [{ email: 'claire@morel.test' }]);
     assert.equal(corps.sender.email, 'aether@demo.example');
     assert.match(corps.htmlContent, /Bonjour &#60;Claire&#62;/);
     assert.match(corps.htmlContent, /href="https:\/\/c.example\/x"/);

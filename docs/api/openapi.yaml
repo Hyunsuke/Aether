@@ -91,6 +91,8 @@ paths:
       description: |
         Si la personne a un téléphone abonné aux notifications, la réponse est `en_attente` et une notification
         « C'est moi » part. Sinon (première connexion), la session est ouverte directement.
+        Pour l'instant la session est toujours ouverte directement : « C'est moi » s'active avec
+        `CONFIRMATION_TELEPHONE=1` quand la page téléphone `/connexion/{demande_id}` existera.
         Le message d'erreur ne révèle jamais si le compte existe.
       security: []
       requestBody:
@@ -164,6 +166,26 @@ paths:
                 properties:
                   personne: { $ref: '#/components/schemas/Personne' }
                   organisations: { type: array, items: { $ref: '#/components/schemas/Organisation' } }
+                  invitations:
+                    type: array
+                    description: Organisations qui ont ajouté ce prestataire et attendent sa réponse
+                    items: { type: object, properties: { id: { type: string }, nom: { type: string } } }
+  /v1/moi/invitations/{organisation_id}/accepter:
+    post:
+      tags: [Comptes]
+      summary: Le prestataire accepte une organisation qui l'a ajouté (il la voit et peut décider ensuite)
+      parameters: [ { name: organisation_id, in: path, required: true, schema: { type: string } } ]
+      responses:
+        '204': { description: Acceptée }
+        '404': { description: Pas d'invitation en attente }
+  /v1/moi/invitations/{organisation_id}/refuser:
+    post:
+      tags: [Comptes]
+      summary: Le prestataire refuse une organisation qui l'a ajouté
+      parameters: [ { name: organisation_id, in: path, required: true, schema: { type: string } } ]
+      responses:
+        '204': { description: Refusée }
+        '404': { description: Pas d'invitation en attente }
 
   # ------------------------------------------------------------------ Organisation
   /v1/organisation/accueil:
@@ -206,7 +228,8 @@ paths:
       summary: Ajouter une personne (envoie le lien d'installation et la note d'information)
       description: |
         Réservé au dirigeant ou au prestataire autorisé. Un prestataire déjà inscrit (même email) n'est pas
-        dupliqué : il reçoit l'accès à cette organisation. `invitation_envoyee` dit si l'email est parti.
+        dupliqué : il est invité et ne voit l'organisation qu'après l'avoir acceptée (`/v1/moi/invitations`).
+        `invitation_envoyee` dit si l'email est parti. Une organisation de démo n'écrit qu'à des adresses `.example`.
       parameters: [ { $ref: '#/components/parameters/OrganisationId' } ]
       requestBody:
         required: true

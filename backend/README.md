@@ -72,5 +72,5 @@ Sans `BREVO_API_KEY`, rien ne part : les emails sont affichés dans le terminal.
    - Branch : `maquetteTest` ; Root Directory : `backend`
    - Runtime : Node ; Build Command : `npm ci --omit=dev` ; Start Command : `npm start`
    - Health Check Path : `/health`
-   - Variables : `DATABASE_URL` et `DATABASE_URL_UNPOOLED` (les valeurs de `.env.local`), `NODE_ENV` = `production`, `CONSOLE_URL` = adresse de la console, `BREVO_API_KEY` et `EMAIL_EXPEDITEUR`
+   - Variables : `DATABASE_URL` et `DATABASE_URL_UNPOOLED` (les valeurs de `.env.local`), `NODE_ENV` = `production`, `CONSOLE_URL` = adresse de la console, `BREVO_API_KEY` et `EMAIL_EXPEDITEUR`, puis `CONFIRMATION_TELEPHONE` = `1` quand la page téléphone de confirmation de connexion existera (sans elle, ne pas la mettre)
 2. Le service s'endort après 15 minutes sans requête : ouvrir `/health` avant chaque démo (premier appel ≈ 50 s).

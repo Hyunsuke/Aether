@@ -102,6 +102,9 @@ test('Aether stopped and unknown AI: edge cases run after the events land', asyn
   assert.equal(r.statusCode, 201);
   assert.equal(r.json().type, 'retirer_ia');
   assert.equal((await app.inject({ method: 'POST', url: `/v1/ias/${x.id}/retirer`, headers: claire.headers })).statusCode, 409);
+  // An inventory that does not list it keeps the AI and the leader's choice.
+  await envoyer(ev('poste.inventaire', { ias: [] }));
+  assert.equal((await app.inject({ url: `/v1/ias?${q}&statut=bloque`, headers: claire.headers })).json().some((i: { cle: string }) => i.cle === 'outil-x'), true);
 });
 
 test('phone subscription: same endpoint replaced, VAPID key 503 when not configured', async () => {

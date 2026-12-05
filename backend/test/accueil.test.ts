@@ -52,7 +52,10 @@ test('home sums AIs to review, week, workstations and provider', async () => {
   const r = (await get(o, claire.headers)).json();
   assert.equal(r.phrase, '2 choses à regarder');
   assert.equal(r.a_regarder[0].ia.cle, 'ollama');
-  assert.deepEqual(r.a_regarder[0], { ...r.a_regarder[0], titre: 'Ollama ouvert au Wi-Fi', explication: 'Limiter Ollama à cet ordinateur', detail_technique: '*:11434 · llama3', peut_corriger: true });
+  assert.deepEqual(r.a_regarder[0], { ...r.a_regarder[0], titre: 'Ollama ouvert au Wi-Fi', explication: 'Limiter Ollama à cet ordinateur', detail_technique: '', peut_corriger: true });
+  assert.deepEqual(r.a_regarder[0].ia.details_techniques, [], 'technical details are for the provider');
+  const vuParBertin = (await get(o, bertin.headers)).json().a_regarder[0];
+  assert.equal(vuParBertin.detail_technique, '*:11434 · llama3');
   assert.equal(r.a_regarder[1].peut_corriger, false);
   assert.deepEqual(r.semaine, { actions_verifiees: 3, actions_bloquees: 2, alertes_envoyees: 1 });
   assert.deepEqual(r.postes, { proteges: 2, prevus: 12 });
