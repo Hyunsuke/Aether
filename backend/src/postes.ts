@@ -3,9 +3,9 @@ import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
 import { canAccess, orgQuery, sha256, type Personne } from './auth.ts';
 import { db } from './db.ts';
+import type { EvenementPoste, PosteSuivi } from './decisions/cas-limites.ts';
+import { cas, CONSOLE_URL } from './services.ts';
 
-// Where employees open their install link (console page, #23).
-export const CONSOLE_URL = process.env.CONSOLE_URL ?? 'http://localhost:5173';
 const AGENTS = ['claude-code', 'cursor', 'gemini-cli', 'codex'];
 const COMMANDES = ['arreter_programme', 'corriger', 'retirer_ia', 'couper_tout', 'retablir'];
 // No 0/O or 1/I/L: the code is read aloud and typed by hand.
@@ -18,22 +18,23 @@ export function codeInstallation(nomOrganisation: string) {
   return `${prefixe}-${Array.from({ length: 6 }, () => ALPHABET[randomInt(ALPHABET.length)]).join('')}`;
 }
 
-// etat as the console shows it: eteint and silencieux are computed from the last signal.
-// shortcut: 3 calendar days for silencieux, the data model says 3 working days; refine with #34.
 const POSTE_SELECT = `
   SELECT po.id, po.nom, po.systeme, po.version_agent, po.dernier_signal_le, po.agents_branches,
-         to_char(po.en_conge_jusquau, 'YYYY-MM-DD') AS en_conge_jusquau,
-         CASE
-           WHEN po.etat IN ('retire', 'aether_arrete') THEN po.etat
-           WHEN po.etat = 'en_conge' AND (po.en_conge_jusquau IS NULL OR po.en_conge_jusquau >= current_date) THEN 'en_conge'
-           WHEN po.dernier_signal_le < now() - interval '3 days' THEN 'silencieux'
-           WHEN po.dernier_signal_le < now() - interval '45 minutes' THEN 'eteint'
-           ELSE 'actif'
-         END AS etat,
+         to_char(po.en_conge_jusquau, 'YYYY-MM-DD') AS en_conge_jusquau, po.retire, po.aether_arrete_le,
          CASE WHEN p.id IS NULL THEN NULL ELSE json_build_object(
            'id', p.id, 'organisation_id', p.organisation_id, 'nom', p.nom, 'email', p.email, 'role', p.role, 'note_lue_le', p.note_lue_le
          ) END AS personne
   FROM postes po LEFT JOIN personnes p ON p.id = po.personne_id`;
+
+// etat as the console shows it, computed by Henri's etatDuPoste (signal lost, 3 working days, congé…).
+// shortcut: Europe/Paris for every organisation; pass reglages.fuseau once a client lives elsewhere.
+function avecEtat(rows: Record<string, unknown>[]) {
+  return rows.map(({ retire, aether_arrete_le, ...po }) => ({ ...po, etat: cas.etat({ ...po, retire, aether_arrete_le } as unknown as PosteSuivi) }));
+}
+
+export async function postesDe(organisationId: string) {
+  return avecEtat((await db.query(`${POSTE_SELECT} WHERE po.organisation_id = $1 ORDER BY po.nom`, [organisationId])).rows);
+}
 
 const COMMANDE_COLS = 'id, type, parametres, etat, creee_le';
 
@@ -50,7 +51,7 @@ async function appliquer(c: pg.PoolClient, posteId: string, e: Evenement) {
     case 'poste.signal':
       await c.query(
         `UPDATE postes SET version_agent = coalesce($2, version_agent), systeme = coalesce($3, systeme),
-           agents_branches = coalesce($4, agents_branches), etat = CASE WHEN etat = 'aether_arrete' THEN 'actif' ELSE etat END
+           agents_branches = coalesce($4, agents_branches)
          WHERE id = $1`,
         [posteId, d.version_agent ?? null, d.systeme ?? null, Array.isArray(d.agents_branches) ? d.agents_branches.filter((a) => AGENTS.includes(a)) : null],
       );
@@ -76,19 +77,10 @@ async function appliquer(c: pg.PoolClient, posteId: string, e: Evenement) {
       break;
     }
     case 'ia.inconnue':
-      // shortcut: the leader's alert for an unknown AI is sent by Henri's notifications (#34).
-      await c.query(
-        `INSERT INTO ias (poste_id, cle, nom, editeur, categorie, indices, statut, pourquoi, controle, details_techniques)
-         VALUES ($1, $2, $3, 'Inconnu', 'programme_inconnu', $4, 'a_regarder', 'Un programme inconnu parle à une IA', 'detection_seule', $5)
-         ON CONFLICT (poste_id, cle) DO UPDATE SET derniere_vue_le = now(), details_techniques = excluded.details_techniques`,
-        [posteId, d.cle, d.nom, d.indices ?? [], d.details_techniques ?? []],
-      );
+      if (typeof d.cle !== 'string' || typeof d.nom !== 'string') throw new Error('cle and nom are required');
       break;
     case 'agent.arret':
-      // Updates and shutdowns are expected; any other stop means Aether no longer protects this Mac.
-      if (d.raison === 'arret_utilisateur' || d.raison === 'erreur') {
-        await c.query("UPDATE postes SET etat = 'aether_arrete' WHERE id = $1 AND etat <> 'retire'", [posteId]);
-      }
+      if (!['arret_utilisateur', 'mise_a_jour', 'extinction', 'erreur'].includes(d.raison as string)) throw new Error('unknown raison');
       break;
     case 'commande.resultat':
       await c.query(
@@ -120,7 +112,7 @@ export function postesRoutes(app: FastifyInstance) {
 
   app.get<{ Querystring: { organisation_id: string } }>('/v1/postes', { schema: { querystring: orgQuery } }, async (req, reply) => {
     if (!(await canAccess(req.personne!, req.query.organisation_id))) return reply.code(403).send({ erreur: 'Organisation non accessible' });
-    return (await db.query(`${POSTE_SELECT} WHERE po.organisation_id = $1 ORDER BY po.nom`, [req.query.organisation_id])).rows;
+    return postesDe(req.query.organisation_id);
   });
 
   const posteParams = { type: 'object', properties: { poste_id: { type: 'string', format: 'uuid' } } } as const;
@@ -156,15 +148,11 @@ export function postesRoutes(app: FastifyInstance) {
         if (!ok.rowCount) return reply.code(400).send({ erreur: 'Cette personne ne fait pas partie de l’organisation' });
         await db.query('UPDATE postes SET personne_id = $2 WHERE id = $1', [id, b.personne_id]);
       }
-      if ('en_conge_jusquau' in b) {
-        await db.query(
-          `UPDATE postes SET en_conge_jusquau = $2, etat = CASE WHEN $2::date IS NULL THEN 'actif' ELSE 'en_conge' END WHERE id = $1 AND etat <> 'retire'`,
-          [id, b.en_conge_jusquau],
-        );
-      }
+      // Henri's service checks the person may decide and pauses or resumes the alerts.
+      if ('en_conge_jusquau' in b) await cas.mettreEnConge(id, req.personne!.id, b.en_conge_jusquau ?? null);
       // Retiring revokes the workstation token (see authenticate).
-      if (b.retirer) await db.query("UPDATE postes SET etat = 'retire' WHERE id = $1", [id]);
-      return (await db.query(`${POSTE_SELECT} WHERE po.id = $1`, [id])).rows[0];
+      if (b.retirer) await db.query('UPDATE postes SET retire = true WHERE id = $1', [id]);
+      return avecEtat((await db.query(`${POSTE_SELECT} WHERE po.id = $1`, [id])).rows)[0];
     },
   );
 
@@ -254,6 +242,7 @@ export function postesRoutes(app: FastifyInstance) {
     async (req) => {
       const posteId = req.poste!.id;
       let recus = 0, ignores = 0;
+      const pourHenri: Evenement[] = [];
       const c = await db.connect();
       try {
         await c.query('BEGIN');
@@ -266,6 +255,7 @@ export function postesRoutes(app: FastifyInstance) {
             );
             if (!neuf.rowCount) { ignores++; continue; }
             await appliquer(c, posteId, e);
+            if (e.type === 'poste.signal' || e.type === 'agent.arret' || e.type === 'ia.inconnue') pourHenri.push(e);
             recus++;
           } catch (err) {
             // A malformed event is dropped so the rest of the batch still lands; replaying it would fail the same way.
@@ -282,6 +272,14 @@ export function postesRoutes(app: FastifyInstance) {
         throw err;
       } finally {
         c.release();
+      }
+      // After COMMIT: Henri's edge cases (Aether arrêté, unknown AI) write and notify on their own connections.
+      for (const e of pourHenri) {
+        try {
+          await cas.surEvenement(posteId, e as unknown as EvenementPoste);
+        } catch (err) {
+          req.log.error({ err, type: e.type }, 'edge case failed');
+        }
       }
       return { recus, ignores };
     },

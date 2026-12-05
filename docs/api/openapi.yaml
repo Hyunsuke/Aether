@@ -756,6 +756,17 @@ components:
         via: { enum: [telephone, console, delai, disjoncteur], nullable: true }
         decidee_le: { type: string, format: date-time, nullable: true }
         revisable_jusquau: { type: string, format: date-time, nullable: true }
+        cree_le: { type: string, format: date-time }
+        historique:
+          type: array
+          description: Résultats précédents quand on est revenu sur la décision
+          items:
+            type: object
+            properties:
+              resultat: { enum: [autorisee, refusee, expiree, annulee] }
+              par: { type: string, nullable: true }
+              via: { enum: [telephone, console, delai, disjoncteur], nullable: true }
+              decidee_le: { type: string, format: date-time, nullable: true }
 
     Demande:
       description: Ce que voit le salarié dans son panneau

@@ -61,6 +61,7 @@ Correspondance avec le MVP actuel : Validée et Protégé → `ok` ; À valider,
 | `email_verifie_le` | date ou null | Code à 6 chiffres |
 | `note_lue_le` | date ou null | Confirmation de lecture de la note d'information |
 | `appareils_notification` | liste | Abonnements de notification du téléphone (voir `docs/decisions/alertes-telephone.md`) |
+| `ntfy_sujet` | texte ou null | Sujet ntfy de secours quand le téléphone n'est pas abonné |
 
 **Qui peut décider** d'une action sensible : `dirigeant`, `associe`, `prestataire`. **Jamais** `salarie`.
 
@@ -87,8 +88,11 @@ Relie un prestataire aux organisations dont il s'occupe.
 | `jeton_hash` | texte | Hash du jeton propre au poste. Le jeton en clair n'est donné qu'une fois, à l'enrôlement |
 | `enrole_le` | date | |
 | `dernier_signal_le` | date | Mis à jour par `poste.signal` |
-| `etat` | enum | Calculé : `actif`, `eteint` (moins de 3 jours ouvrés sans signal), `silencieux` (3 jours ouvrés ou plus), `aether_arrete`, `en_conge`, `retire` |
+| `etat` | enum | Calculé, jamais stocké : `actif`, `eteint` (plus d'une heure, moins de 3 jours ouvrés sans signal), `silencieux` (3 jours ouvrés ou plus), `aether_arrete`, `en_conge`, `retire` |
 | `en_conge_jusquau` | date ou null | Alertes en pause |
+| `retire` | booléen | Retiré : son jeton ne marche plus |
+| `aether_arrete_le` | date ou null | Posé par `agent.arret` (arrêt utilisateur ou erreur), effacé au signal suivant |
+| `alerte_silencieux_le` | date ou null | Alerte « silencieux » déjà envoyée pour ce silence |
 | `agents_branches` | liste de textes | Agents dont le hook passe par Aether : `claude-code`, `cursor`, `gemini-cli`, `codex` |
 
 ### IA trouvée
@@ -143,7 +147,12 @@ Créée quand le verdict est `a_regarder`. Une seule par action.
 |---|---|---|
 | `id` | uuid | |
 | `action_id` | uuid | |
+| `poste_id`, `organisation_id` | uuid | |
+| `agent` | texte | |
 | `demandee_a` | liste d'uuid | Personnes qui peuvent décider, selon les réglages |
+| `question`, `pourquoi` | texte | Phrases de dirigeant |
+| `empreinte` | texte | SHA-256 de l'action, pour reconnaître une relance. Jamais renvoyée par l'API |
+| `cree_le` | date | |
 | `conseil` | enum | `bloquer`, `autoriser` (« Nous vous conseillons de bloquer ») |
 | `expire_le` | date | Création + délai des réglages |
 | `rappel_envoye_le` | date ou null | Rappel à mi-délai |
@@ -153,6 +162,10 @@ Créée quand le verdict est `a_regarder`. Une seule par action.
 | `via` | enum ou null | `telephone`, `console`, `delai`, `disjoncteur` |
 | `decidee_le` | date ou null | |
 | `revisable_jusquau` | date ou null | `decidee_le` + 24 heures. Revenir sur une décision ne rejoue jamais l'action |
+| `relance_utilisee_le` | date ou null | La relance permise après accord (une seule, dans l'heure) |
+| `notification_reportee_a` | date ou null | Heures calmes : notification reportée au matin |
+| `notifiee_le` | date ou null | Première notification, base du rappel à mi-délai |
+| `historique` | liste | Résultats précédents `{resultat, par, via, decidee_le}` quand on revient sur la décision |
 
 ### Commande
 
@@ -192,6 +205,7 @@ Un par organisation.
 | `heures_calmes` | objet `{debut: "19:00", fin: "08:00", week_end: true}` ou null | 19 h – 8 h et week-end |
 | `toujours_bloque` | liste de clés de règles | `[]` : envoi externe et suppression en masse demandent l'accord du dirigeant (alerte sur le téléphone) ; il peut les passer en « Toujours bloqué » |
 | `destinataires_rapport` | liste d'uuid | Le dirigeant |
+| `fuseau` | texte | `Europe/Paris` (heures calmes, jours ouvrés) |
 
 ### Alerte
 
@@ -203,10 +217,14 @@ Trace de chaque notification envoyée, pour limiter à une par minute et regroup
 | `organisation_id` | uuid | |
 | `type` | enum | `decision`, `connexion`, `poste_silencieux`, `aether_arrete`, `ia_inconnue`, `rafale` |
 | `objet_id` | uuid | Décision, poste ou IA concernée |
-| `titre`, `conseil` | texte | Phrases de dirigeant |
+| `titre`, `texte`, `conseil` | texte | Phrases de dirigeant, jamais de contenu (fichier, adresse, commande) |
+| `url` | texte | Page ouverte au toucher |
+| `aussi_par_email`, `urgente` | booléen | `urgente` passe la limite d'une par minute |
 | `personne_id` | uuid | |
-| `canal` | enum | `push`, `email`, `sms` |
-| `envoyee_le`, `lue_le` | date | |
+| `canal` | enum ou null | `push`, `ntfy`, `email`, `sms` ; null si aucun canal n'a marché |
+| `cree_le` | date | |
+| `envoyee_le` | date ou null | Null tant qu'elle est différée par la limite d'une par minute |
+| `lue_le` | date ou null | |
 
 ### Rapport
 

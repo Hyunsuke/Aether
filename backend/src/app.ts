@@ -1,7 +1,9 @@
 import Fastify from 'fastify';
 import cors from '@fastify/cors';
 import { authenticate, canAccess, orgQuery, PERSONNE_COLS } from './auth.ts';
-import { CONSOLE_URL, creerLienInstallation, postesRoutes } from './postes.ts';
+import { actionsRoutes } from './actions.ts';
+import { creerLienInstallation, postesDe, postesRoutes } from './postes.ts';
+import { CONSOLE_URL } from './services.ts';
 import { envoyerEmail, invitationSalarie } from './emails.ts';
 import { comptesRoutes } from './comptes.ts';
 import { db } from './db.ts';
@@ -15,8 +17,9 @@ export function buildApp() {
   app.decorateRequest('personne', null);
   app.decorateRequest('poste', null);
   app.addHook('preHandler', authenticate);
-  app.setErrorHandler((err: { statusCode?: number; message: string }, req, reply) => {
-    const status = err.statusCode ?? 500;
+  // ErreurDecision (Henri's modules) carries its HTTP code in statut.
+  app.setErrorHandler((err: { statusCode?: number; statut?: number; message: string }, req, reply) => {
+    const status = err.statut ?? err.statusCode ?? 500;
     if (status >= 500) req.log.error(err);
     reply.code(status).send({ erreur: status >= 500 ? 'Erreur du service' : err.message });
   });
@@ -41,7 +44,7 @@ export function buildApp() {
       db.query(
         `SELECT i.id, i.poste_id, i.cle, i.nom, i.editeur, i.categorie, i.indices, i.statut, i.pourquoi, i.correction, i.controle, i.details_techniques, i.fournisseurs
          FROM ias i JOIN postes po ON po.id = i.poste_id
-         WHERE po.organisation_id = $1 AND po.etat <> 'retire' AND i.statut = 'a_regarder' ORDER BY i.premiere_vue_le`,
+         WHERE po.organisation_id = $1 AND NOT po.retire AND i.statut = 'a_regarder' ORDER BY i.premiere_vue_le`,
         [orgId],
       ),
       db.query(
@@ -51,12 +54,7 @@ export function buildApp() {
            (SELECT count(*) FROM alertes WHERE organisation_id = $1 AND envoyee_le > now() - interval '7 days')::int AS alertes_envoyees`,
         [orgId],
       ),
-      // shortcut: "silencieux" uses 3 calendar days, the data model says 3 working days; refine with #34.
-      db.query(
-        `SELECT count(*)::int AS proteges FROM postes
-         WHERE organisation_id = $1 AND etat IN ('actif', 'en_conge') AND dernier_signal_le > now() - interval '3 days'`,
-        [orgId],
-      ),
+      postesDe(orgId),
       db.query(
         `SELECT ${PERSONNE_COLS} FROM personnes p
          WHERE p.role = 'prestataire' AND (p.organisation_id = $1 OR p.id IN (SELECT personne_id FROM acces WHERE organisation_id = $1))
@@ -75,7 +73,7 @@ export function buildApp() {
         peut_corriger: ia.correction !== null,
       })),
       semaine: semaine.rows[0],
-      postes: { proteges: postes.rows[0].proteges, prevus: org.rows[0].postes_prevus },
+      postes: { proteges: postes.filter((p) => p.etat === 'actif' || p.etat === 'en_conge').length, prevus: org.rows[0].postes_prevus },
       prestataire: prestataire.rows[0] ?? null,
       disjoncteur_ouvert: org.rows[0].disjoncteur_ouvert,
     };
@@ -152,5 +150,6 @@ export function buildApp() {
 
   comptesRoutes(app);
   postesRoutes(app);
+  actionsRoutes(app);
   return app;
 }

@@ -4,6 +4,7 @@ import { randomBytes, randomInt, scrypt, timingSafeEqual, type BinaryLike, type 
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { PERSONNE_COLS, sha256 } from './auth.ts';
 import { db } from './db.ts';
+import { notifications, PHONE_URL } from './services.ts';
 import { codeVerification, envoyerEmail } from './emails.ts';
 
 const METIERS = ['cabinet_comptable', 'agence_immobiliere', 'cabinet_sante', 'artisan_btp', 'autre'];
@@ -53,9 +54,17 @@ function lieu(userAgent = '') {
   return `${appareil} · à l'instant`;
 }
 
-// shortcut: the "C'est moi" push goes through Henri's notify() (#11) once his branch is merged;
-// until then a person has no subscribed phone, so login opens the session directly.
-async function notifierConnexion(_personneId: string, _demandeId: string, _lieu: string) {}
+// « C'est moi » on the phone. Urgent: a login must not wait behind the one-per-minute limit.
+// The place stays out of the text (notifications leave through Apple, Google, Mozilla).
+async function notifierConnexion(personneId: string, organisationId: string, demandeId: string) {
+  await notifications.notify(personneId, {
+    organisation_id: organisationId, type: 'connexion', objet_id: demandeId,
+    titre: 'Aether : quelqu’un se connecte à votre compte',
+    texte: 'Une connexion attend votre accord. Touchez pour confirmer que c’est vous.',
+    url: `${PHONE_URL}/connexion/${demandeId}`,
+    urgente: true,
+  });
+}
 
 const demandeParams = { type: 'object', properties: { demande_id: { type: 'string', format: 'uuid' } } } as const;
 
@@ -157,7 +166,7 @@ export function comptesRoutes(app: FastifyInstance) {
     async (req, reply: FastifyReply) => {
       // shortcut: no rate limit on wrong passwords in the demo; add one before any real use.
       const { rows } = await db.query(
-        'SELECT id, email, mot_de_passe_hash, email_verifie_le, appareils_notification FROM personnes WHERE lower(email) = lower($1) AND mot_de_passe_hash IS NOT NULL',
+        'SELECT id, organisation_id, email, mot_de_passe_hash, email_verifie_le, appareils_notification FROM personnes WHERE lower(email) = lower($1) AND mot_de_passe_hash IS NOT NULL',
         [req.body.email],
       );
       const p = rows[0];
@@ -170,7 +179,7 @@ export function comptesRoutes(app: FastifyInstance) {
       // First login, or no phone subscribed yet: nothing to confirm on.
       if (!p.appareils_notification.length) return ouvrirSession(p.id);
       const d = await db.query('INSERT INTO demandes_connexion (personne_id, lieu) VALUES ($1, $2) RETURNING id, lieu', [p.id, lieu(req.headers['user-agent'])]);
-      await notifierConnexion(p.id, d.rows[0].id, d.rows[0].lieu);
+      await notifierConnexion(p.id, p.organisation_id, d.rows[0].id);
       return { etat: 'en_attente', demande_id: d.rows[0].id, lieu: d.rows[0].lieu };
     },
   );

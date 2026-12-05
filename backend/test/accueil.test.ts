@@ -7,10 +7,10 @@ after(async () => { await app.close(); await db.end(); });
 
 const get = (orgId: string, headers: Record<string, string>) => app.inject({ url: `/v1/organisation/accueil?organisation_id=${orgId}`, headers });
 
-async function poste(orgId: string, nom: string, etat = 'actif', joursSansSignal = 0) {
+async function poste(orgId: string, nom: string, retire = false, joursSansSignal = 0) {
   return (await db.query(
-    `INSERT INTO postes (organisation_id, nom, jeton_hash, etat, dernier_signal_le) VALUES ($1, $2, gen_random_uuid()::text, $3, now() - make_interval(days => $4)) RETURNING id`,
-    [orgId, nom, etat, joursSansSignal],
+    `INSERT INTO postes (organisation_id, nom, jeton_hash, retire, dernier_signal_le) VALUES ($1, $2, gen_random_uuid()::text, $3, now() - make_interval(days => $4)) RETURNING id`,
+    [orgId, nom, retire, joursSansSignal],
   )).rows[0].id as string;
 }
 
@@ -35,8 +35,8 @@ test('home sums AIs to review, week, workstations and provider', async () => {
 
   const julie = await poste(o, 'Mac de Julie');
   const karim = await poste(o, 'Mac de Karim');
-  await poste(o, 'Mac de Léa', 'actif', 5);       // silent: not protected
-  const retire = await poste(o, 'Ancien Mac', 'retire');
+  await poste(o, 'Mac de Léa', false, 5);       // silent: not protected
+  const retire = await poste(o, 'Ancien Mac', true);
   const ia = `INSERT INTO ias (poste_id, cle, nom, categorie, controle, statut, pourquoi, correction, details_techniques) VALUES ($1, $2, $2, 'modele_local', 'detection_seule', $3, $4, $5, $6)`;
   await db.query(ia, [karim, 'ollama', 'a_regarder', 'Ollama ouvert au Wi-Fi', 'Limiter Ollama à cet ordinateur', ['*:11434', 'llama3']]);
   await db.query(ia, [julie, 'ext', 'a_regarder', 'Extension qui lit tout', null, []]);
@@ -47,7 +47,7 @@ test('home sums AIs to review, week, workstations and provider', async () => {
   await db.query(action, [julie, 'bloque', 'refusee', 1]);
   await db.query(action, [karim, 'a_regarder', 'expiree', 2]);
   await db.query(action, [karim, 'bloque', 'refusee', 10]); // older than a week
-  await db.query("INSERT INTO alertes (organisation_id, type, canal) VALUES ($1, 'decision', 'push')", [o]);
+  await db.query("INSERT INTO alertes (organisation_id, type, canal, envoyee_le) VALUES ($1, 'decision', 'push', now())", [o]);
 
   const r = (await get(o, claire.headers)).json();
   assert.equal(r.phrase, '2 choses à regarder');
