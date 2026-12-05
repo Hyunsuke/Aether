@@ -300,7 +300,14 @@ public final class Scanner {
     private func owner(pid: Int32, command: String, procs: [Int32: Proc]) -> Builder {
         let proc = procs[pid]
         let path = proc?.path ?? ""
+        // lsof peut donner un autre nom que ps : le binaire de Claude Code s'appelle par sa version (« 2.1.272 »).
+        let psName = (path as NSString).lastPathComponent
+        let argName = ((proc?.args.split(separator: " ").first.map(String.init) ?? "") as NSString).lastPathComponent
         for k in Scanner.catalog {
+            if !k.procs.isEmpty, k.procs.contains(psName) || k.procs.contains(argName) {
+                if k.id == "claude-desktop" && !path.contains("Claude.app") { continue }
+                return builder(k)
+            }
             if k.apps.contains(where: { path.contains("/\($0)/") }) { return builder(k) }
             if k.procs.contains(where: { command == $0 || command.hasPrefix($0 + " Helper") }) {
                 if k.id == "claude-desktop" && !path.contains("Claude.app") { continue }

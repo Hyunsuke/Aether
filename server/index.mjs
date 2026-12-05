@@ -79,11 +79,14 @@ function settle(action, status, by) {
 
 // ---------- notification téléphone (optionnelle, via ntfy.sh) ----------
 
+/** Adresse à donner au téléphone, sous forme utilisable dans une URL. */
 function lanAddress() {
-  for (const list of Object.values(os.networkInterfaces())) {
-    for (const i of list ?? []) if (i.family === 'IPv4' && !i.internal) return i.address;
-  }
-  return '127.0.0.1';
+  const all = Object.values(os.networkInterfaces()).flat().filter((i) => i && !i.internal);
+  // 192.0.0.x : adresse de façade d'un partage de connexion IPv6 (le téléphone ne peut pas la joindre).
+  const v4 = all.find((i) => i.family === 'IPv4' && !i.address.startsWith('192.0.0.') && !i.address.startsWith('169.254.'));
+  if (v4) return v4.address;
+  const v6 = all.find((i) => i.family === 'IPv6' && !i.address.startsWith('fe80') && !i.address.startsWith('fd'));
+  return v6 ? `[${v6.address}]` : '127.0.0.1';
 }
 
 async function notifyPhone(action) {
@@ -288,7 +291,12 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, '0.0.0.0', () => {
+// « :: » écoute en IPv6 et en IPv4 à la fois (utile sur un partage de connexion IPv6).
+server.on('error', (e) => {
+  if (e.code === 'EAFNOSUPPORT' || e.code === 'EADDRNOTAVAIL') server.listen(PORT, '0.0.0.0');
+  else { console.error(e.message); process.exit(1); }
+});
+server.listen(PORT, '::', () => {
   const lan = lanAddress();
   console.log('\n  Aether · serveur MVP');
   console.log(`  Console   : http://localhost:${PORT}/console?k=${config.token}`);
