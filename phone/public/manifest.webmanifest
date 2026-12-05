@@ -1,0 +1,12 @@
+{
+  "name": "Aether",
+  "short_name": "Aether",
+  "description": "Répondre aux demandes des assistants d’IA de l’entreprise.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#F2F1F6",
+  "theme_color": "#2A1E4D",
+  "lang": "fr",
+  "icons": [{ "src": "/logo.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
