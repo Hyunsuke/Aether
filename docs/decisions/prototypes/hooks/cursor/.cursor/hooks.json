@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "hooks": {
+    "beforeShellExecution": [
+      { "command": "../refuser-verif-portail.sh cursor || exit 2", "timeout": 90, "failClosed": true }
+    ],
+    "preToolUse": [
+      { "command": "../refuser-verif-portail.sh cursor || exit 2", "timeout": 90, "failClosed": true }
+    ]
+  }
+}

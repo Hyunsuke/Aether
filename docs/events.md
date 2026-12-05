@@ -47,14 +47,14 @@ Les types `envoi` et `suppression` du modèle de données sont **déduits par le
 
 ### Correspondance par agent
 
-À confirmer par l'issue #9 pour Cursor, Gemini CLI et Codex (noms exacts des champs dans leur version actuelle).
+Établie par l'issue #9 d'après la documentation officielle de chaque agent (détails, limites et cas de panne : `docs/decisions/hooks-autres-agents.md`). Les noms marqués « à confirmer » seront vérifiés en exécutant les hooks de test en #19 et #29.
 
 | Agent | Événement du hook | Outil brut → `type` |
 |---|---|---|
 | Claude Code | `PreToolUse` | `Bash` → `commande` ; `Read`, `Grep`, `Glob` → `lecture` ; `Write`, `Edit`, `MultiEdit`, `NotebookEdit` → `ecriture` ; `WebFetch`, `WebSearch` → `web` ; `mcp__<serveur>__<outil>` → `outil_mcp` ; `Task`, `Agent` → `sous_agent` |
-| Cursor | `beforeShellExecution`, `beforeReadFile`, `beforeMCPExecution` | shell → `commande` ; lecture de fichier → `lecture` ; MCP → `outil_mcp` |
-| Gemini CLI | `BeforeTool` | `run_shell_command` → `commande` ; `read_file`, `read_many_files` → `lecture` ; `write_file`, `replace` → `ecriture` ; `web_fetch` → `web` ; outils MCP → `outil_mcp` |
-| Codex | `PreToolUse` | shell → `commande` ; `apply_patch` → `ecriture` ; MCP → `outil_mcp` |
+| Cursor | `preToolUse`, `beforeShellExecution` (`command`), `beforeReadFile` (`file_path`), `beforeMCPExecution` (`mcp_server_name`, `tool_name`) | shell → `commande` ; lecture de fichier → `lecture` ; MCP → `outil_mcp`. **Ignorer `content`** de `beforeReadFile` |
+| Gemini CLI | `BeforeTool` (`tool_name`, `tool_input`) | `run_shell_command` → `commande` ; `read_file`, `read_many_files` → `lecture` ; `write_file`, `replace` → `ecriture` (à confirmer) ; `web_fetch` → `web` (à confirmer) ; `mcp_<serveur>_<outil>` → `outil_mcp` |
+| Codex | `PreToolUse` (`tool_name`, `tool_input.command`) | `Bash`, `exec_command` → `commande` ; `apply_patch` → `ecriture` ; `mcp__<serveur>__<outil>` → `outil_mcp`. `WebSearch` n'est pas intercepté |
 
 ### Réponse du service
 
