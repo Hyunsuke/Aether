@@ -89,6 +89,32 @@ test('Tout couper depuis le téléphone, puis rétablir', async () => {
   assert.equal((await hook('ls')).etat, 'autorisee');
 });
 
+test('IA inconnue : « La retirer » envoie l’ordre au poste, « Elle peut rester » la valide', async () => {
+  const api = creerApi(BASE, () => 'session-claire');
+  const org = (await api.moi()).organisations[0].id;
+  // L'agent du Mac de Julie signale deux programmes inconnus qui parlent à une IA.
+  const inconnue = (cle: string, nom: string) => ({ cle, nom, editeur: 'Inconnu', categorie: 'programme_inconnu', indices: [2, 3], statut_propose: 'a_regarder', pourquoi: `${nom} parle à un fournisseur d’IA.`, correction: null, controle: 'detection_et_coupure' });
+  const r = await fetch(`${BASE}/v1/evenements`, {
+    method: 'POST',
+    headers: { authorization: 'Bearer poste-julie', 'content-type': 'application/json' },
+    body: JSON.stringify({ evenements: [{ id: crypto.randomUUID(), type: 'poste.inventaire', version: 1, emis_le: new Date().toISOString(), donnees: { ias: [inconnue('inconnu-notegenius', 'NoteGenius'), inconnue('inconnu-agent.py', 'agent.py')] } }] }),
+  });
+  assert.equal(r.status, 200);
+
+  const aRegarder = await api.ias(org, 'a_regarder');
+  const notegenius = aRegarder.find((i) => i.cle === 'inconnu-notegenius')!;
+  const script = aRegarder.find((i) => i.cle === 'inconnu-agent.py')!;
+  assert.ok(notegenius && script, 'les deux IA sont à regarder');
+  assert.ok((await api.postes(org)).some((p) => p.id === script.poste_id && /Julie/.test(p.nom)), 'le téléphone retrouve le nom de l’ordinateur');
+
+  await api.retirerIa(script.id);
+  const commandes = await (await fetch(`${BASE}/v1/postes/moi/commandes`, { headers: { authorization: 'Bearer poste-julie' } })).json() as { commandes: { type: string; parametres: { ia_cle: string } }[] };
+  assert.ok(commandes.commandes.some((c) => c.type === 'retirer_ia' && c.parametres.ia_cle === 'inconnu-agent.py'), 'le Mac de Julie reçoit l’ordre');
+
+  assert.equal((await api.garderIa(notegenius.id)).statut, 'ok');
+  assert.deepEqual((await api.ias(org, 'a_regarder')).filter((i) => i.cle.startsWith('inconnu-')), [], 'plus rien à regarder');
+});
+
 test('session absente ou expirée : 401', async () => {
   await assert.rejects(creerApi(BASE, () => 'perimee').moi(), (e: { statut: number }) => e.statut === 401);
 });

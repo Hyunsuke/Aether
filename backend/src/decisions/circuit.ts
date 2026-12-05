@@ -15,11 +15,14 @@
 
 import crypto from 'node:crypto';
 import { evaluer } from '../rules/moteur.ts';
-import type { ActionAgent, CleRegle, Resultat } from '../rules/types.ts';
+import type { ActionAgent, Agent, CleRegle, Resultat } from '../rules/types.ts';
 import type { NouvelleAlerte } from '../notifications/types.ts';
 import type { MagasinDecisions } from './magasin.ts';
 import { dansHeuresCalmes, finDesHeuresCalmes, quandLeMatin } from './calme.ts';
 import type { Action, Decision, Demande, Personne, Poste, Reglages, ReponseAction, ResultatDecision, Via } from './types.ts';
+
+/** Les quatre agents qu'Aether connaît ; les autres passent en mode prudent (#34). */
+export const AGENTS_CONNUS: readonly Agent[] = ['claude-code', 'cursor', 'gemini-cli', 'codex'];
 
 export const ATTENTE_COURTE_S = 45;
 export const RELANCE_MS = 3600_000;
@@ -203,7 +206,8 @@ export function creerCircuit(deps: DepsCircuit) {
   // ------------------------------------------------------------ côté poste
 
   /**
-   * POST /v1/actions : juge l'action d'un hook. `options.mode_prudent` : IA inconnue (#34).
+   * POST /v1/actions : juge l'action d'un hook. `options.mode_prudent` : IA inconnue (#34) ;
+   * par défaut, tout agent hors des quatre connus (voir aussi `modePrudent` dans cas-limites.ts).
    */
   async function verifierAction(poste_id: string, a: ActionAgent, options: { mode_prudent?: boolean } = {}): Promise<ReponseAction> {
     const poste = await m.poste(poste_id);
@@ -217,7 +221,7 @@ export function creerCircuit(deps: DepsCircuit) {
       const base = evaluer(a);
       r = { ...base, verdict: 'bloque', regle_cle: 'disjoncteur', raison: MESSAGES.disjoncteur };
     } else {
-      r = evaluer(a, { toujours_bloque: reglages.toujours_bloque, mode_prudent: options.mode_prudent });
+      r = evaluer(a, { toujours_bloque: reglages.toujours_bloque, mode_prudent: options.mode_prudent ?? !(AGENTS_CONNUS as readonly string[]).includes(String(a.agent)) });
     }
 
     const action: Action = {

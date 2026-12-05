@@ -3,7 +3,7 @@
 // sans réponse.
 
 import { useEffect, useRef, useState } from 'react';
-import { delaiEcoule, heure, phraseDelai, phraseResultat, prenomDuPoste, revisable, type Decision, type Reglages } from './api.ts';
+import { delaiEcoule, heure, phraseDelai, phraseResultat, prenomDuPoste, revisable, type Decision, type IA, type Reglages } from './api.ts';
 
 export function CarteAlerte(props: {
   d: Decision;
@@ -107,5 +107,32 @@ export function ToutCouper(props: { ouvert: boolean; occupe: boolean; rafale?: b
         </div>
       </dialog>
     </>
+  );
+}
+
+/**
+ * IA inconnue sans hooks (#34) : Aether la voit mais ne peut pas vérifier ses actions.
+ * « Elle peut rester » ou « La retirer » (l'agent du poste arrête le programme).
+ */
+export function CarteIa(props: { ia: IA; poste: string; occupe: boolean; onGarder: () => void; onRetirer: () => void }) {
+  const { ia } = props;
+  return (
+    <article className="ae-alerte" aria-live="polite">
+      <div className="ae-alerte__entete">
+        <span className="ae-alerte__pastille" />
+        IA inconnue · {props.poste}
+      </div>
+      <h2 className="ae-alerte__question">{ia.nom} est apparue sur l’ordinateur de {prenomDuPoste(props.poste)}</h2>
+      <p className="ae-alerte__pourquoi">{ia.pourquoi}</p>
+      <p className="ae-alerte__conseil">Si personne ne la connaît, retirez-la.</p>
+      <div className="ae-alerte__actions">
+        <button className="ae-bouton ae-bouton--bloquer ae-bouton--large" type="button" disabled={props.occupe} onClick={props.onRetirer}>
+          La retirer
+        </button>
+        <button className="ae-bouton ae-bouton--contour ae-bouton--large" type="button" disabled={props.occupe} onClick={props.onGarder}>
+          Elle peut rester
+        </button>
+      </div>
+    </article>
   );
 }

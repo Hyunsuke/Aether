@@ -67,3 +67,26 @@ Règle produit : une ou deux alertes par mois au maximum.
 
 Nouveaux besoins côté base : `Decision.notifiee_le`, `Decision.notification_reportee_a`, la valeur
 `rafale` pour `Action.regle_cle`, et `actionsRecentes(organisation_id, depuis)` (index sur `cree_le`).
+
+## Cas limites (#34)
+
+`cas-limites.ts` : `creerCasLimites({ magasin, notify, urlTelephone, urlConsole })`.
+
+| Route ou minuteur | Fonction |
+|---|---|
+| `POST /v1/evenements` (`poste.signal`, `agent.arret`, `ia.inconnue`) | `surEvenement(poste_id, evenement)` |
+| `POST /v1/actions` | `circuit.verifierAction(poste, a, { mode_prudent: await cas.modePrudent(poste, a.agent) })` |
+| `POST /v1/ias/{id}/valider` · `/retirer` | `garderIa` (« Elle peut rester ») · `retirerIa` (« La retirer », commande `retirer_ia`) |
+| `PATCH /v1/postes/{id}` `{ en_conge_jusquau }` | `mettreEnConge` |
+| minuteur (avec `circuit.tick`) | `tick()` : ordinateurs silencieux, alertes d'IA reportées au matin |
+| `Poste.etat` | `etatDuPoste(poste, maintenant)` |
+
+- **Ordinateur sans signal** : `eteint` sans alerte ; `silencieux` après 3 jours ouvrés entiers sans signal
+  (week-end non compté, congé non compté) → une alerte vers la console (« En congé », « Renvoyer le lien »),
+  hors heures calmes.
+- **Aether arrêté** (`agent.arret` `arret_utilisateur` ou `erreur`) : alerte urgente immédiate, même la nuit ;
+  rien pour `mise_a_jour` et `extinction`.
+- **IA inconnue avec hooks** : mode prudent (tout envoi, toute suppression demandent l'accord) jusqu'à
+  « Elle peut rester ». Le circuit l'applique d'office à tout agent hors des quatre connus.
+- **IA inconnue sans hooks** : une alerte par IA dans l'entreprise, vers `/ias/<id>` sur le téléphone.
+  Le choix vaut pour toute l'entreprise : une IA retirée qui réapparaît ailleurs est retirée d'office.

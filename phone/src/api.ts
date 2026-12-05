@@ -22,6 +22,19 @@ export interface Decision {
   decidee_le: string | null;
   revisable_jusquau: string | null;
 }
+/** IA trouvée sur un poste (openapi : IA). */
+export interface IA {
+  id: string;
+  poste_id: string;
+  cle: string;
+  nom: string;
+  editeur?: string;
+  statut: Statut;
+  pourquoi: string;
+  correction?: string | null;
+}
+export interface PosteResume { id: string; nom: string }
+
 export interface Reglages { delai_minutes: number; sans_reponse: 'bloquer' | 'laisser_passer' }
 
 /** Les rôles qui peuvent utiliser la page téléphone (jamais un salarié). */
@@ -82,6 +95,12 @@ export function creerApi(base: string, jeton: () => string | null, fetchFn: type
     reglages: (organisation_id: string) => appel<Reglages>('GET', `/v1/reglages?${org(organisation_id)}`),
     accueil: (organisation_id: string) => appel<{ disjoncteur_ouvert: boolean }>('GET', `/v1/organisation/accueil?${org(organisation_id)}`),
     disjoncteur: (organisation_id: string, ouvert: boolean) => appel<{ disjoncteur_ouvert: boolean }>('POST', `/v1/organisation/disjoncteur?${org(organisation_id)}`, { ouvert }),
+    ias: (organisation_id: string, statut: Statut) => appel<IA[]>('GET', `/v1/ias?${org(organisation_id)}&statut=${statut}`),
+    postes: (organisation_id: string) => appel<PosteResume[]>('GET', `/v1/postes?${org(organisation_id)}`),
+    /** « Elle peut rester ». */
+    garderIa: (id: string) => appel<IA>('POST', `/v1/ias/${id}/valider`),
+    /** « La retirer » : l'agent du poste arrête le programme. */
+    retirerIa: (id: string) => appel<unknown>('POST', `/v1/ias/${id}/retirer`),
     clePublique: () => appel<{ cle: string }>('GET', '/v1/notifications/cle-publique'),
     abonner: (abonnement: unknown) => appel<void>('POST', '/v1/notifications/abonnements', abonnement),
   };

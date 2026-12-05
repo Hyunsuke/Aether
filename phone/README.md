@@ -37,3 +37,9 @@ npm run build   # types stricts, puis construction
 ## Notifications sur iPhone
 
 iOS 16.4 ou plus récent ; la page doit être ajoutée à l'écran d'accueil et ouverte depuis l'icône ; HTTPS obligatoire. Le bouton « Recevoir les alertes » le rappelle quand il le faut. Secours : l'application ntfy.
+
+## Alertes particulières
+
+- `/?tout-couper` (alerte de rafale, #33) : la confirmation « Tout couper » s'ouvre d'elle-même.
+- `/ias/<id>` (IA inconnue, #34) : la carte de l'IA passe en tête, avec « La retirer » et « Elle peut rester ».
+  Les IA qui ont une correction (Ollama ouvert au réseau…) se règlent depuis la console.

@@ -2,17 +2,17 @@
 // Réservée au dirigeant, aux associés et au prestataire connectés. Les réglages et les
 // ordinateurs restent sur la console.
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { creerApi, ErreurApi, ROLES_DECIDEURS, type Decision, type Organisation, type Personne, type Reglages } from './api.ts';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { creerApi, ErreurApi, ROLES_DECIDEURS, type Decision, type IA, type Organisation, type Personne, type Reglages } from './api.ts';
 import { activerAlertes, etatAlertes, type EtatAlertes } from './alertes.ts';
-import { CarteAlerte, LigneDecidee, ToutCouper } from './composants.tsx';
+import { CarteAlerte, CarteIa, LigneDecidee, ToutCouper } from './composants.tsx';
 
 const BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:4800';
 const CLE_SESSION = 'aether.session';
 const RAFRAICHIR_MS = 5000;
 
-/** Adresse ouverte par la notification : /decisions/<id>. */
-const decisionDemandee = () => location.pathname.match(/^\/decisions\/([\w-]+)/)?.[1] ?? null;
+/** Adresse ouverte par la notification : /decisions/<id> ou /ias/<id> (IA inconnue, #34). */
+const objetDemande = (chemin: string) => chemin.match(/\/(?:decisions|ias)\/([\w-]+)/)?.[1] ?? null;
 /** Adresse ouverte par l'alerte de rafale (#33) : /?tout-couper. */
 const toutCouperDemande = (url: string) => /[?&]tout-couper\b/.test(url);
 
@@ -108,12 +108,22 @@ function Decisions(props: { api: ReturnType<typeof creerApi>; personne: Personne
   const [occupe, setOccupe] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [alertes, setAlertes] = useState<EtatAlertes | null>(null);
-  const [focus, setFocus] = useState<string | null>(decisionDemandee);
+  const [focus, setFocus] = useState<string | null>(() => objetDemande(location.pathname));
+  const [ias, setIas] = useState<IA[]>([]);
+  const [nomsPostes, setNomsPostes] = useState<Record<string, string>>({});
+  const postesConnus = useRef<Record<string, string>>({});
   const [rafale, setRafale] = useState(() => toutCouperDemande(location.search));
 
   const charger = useCallback(async () => {
     try {
-      const [a, r, acc] = await Promise.all([api.decisions(organisation.id, 'en_attente'), api.decisions(organisation.id, 'recentes'), api.accueil(organisation.id)]);
+      const [a, r, acc, i] = await Promise.all([api.decisions(organisation.id, 'en_attente'), api.decisions(organisation.id, 'recentes'), api.accueil(organisation.id), api.ias(organisation.id, 'a_regarder')]);
+      // Les IA qui ont une correction (Ollama ouvert au réseau…) se règlent depuis la console.
+      const inconnues = i.filter((x) => !x.correction);
+      if (inconnues.some((x) => !(x.poste_id in postesConnus.current))) {
+        postesConnus.current = Object.fromEntries((await api.postes(organisation.id)).map((p) => [p.id, p.nom]));
+        setNomsPostes(postesConnus.current);
+      }
+      setIas(inconnues);
       setEnAttente(a);
       setRecentes(r);
       setCoupe(acc.disjoncteur_ouvert);
@@ -130,7 +140,7 @@ function Decisions(props: { api: ReturnType<typeof creerApi>; personne: Personne
     const visible = () => document.visibilityState === 'visible' && charger();
     document.addEventListener('visibilitychange', visible);
     // Le service worker signale qu'une notification a été touchée alors que la page était ouverte.
-    const surMessage = (e: MessageEvent) => { if (e.data?.type === 'ouvrir') { setRafale(toutCouperDemande(String(e.data.url))); setFocus(String(e.data.url).match(/decisions\/([\w-]+)/)?.[1] ?? null); charger(); } };
+    const surMessage = (e: MessageEvent) => { if (e.data?.type === 'ouvrir') { setRafale(toutCouperDemande(String(e.data.url))); setFocus(objetDemande(String(e.data.url))); charger(); } };
     navigator.serviceWorker?.addEventListener('message', surMessage);
     // Un rechargement de la page ne doit pas rouvrir la confirmation.
     if (toutCouperDemande(location.search)) history.replaceState(null, '', location.pathname);
@@ -153,20 +163,40 @@ function Decisions(props: { api: ReturnType<typeof creerApi>; personne: Personne
 
   // La décision ouverte depuis une notification passe en premier.
   const liste = enAttente ? [...enAttente].sort((a, b) => Number(b.id === focus) - Number(a.id === focus)) : null;
+  const iasTriees = [...ias].sort((a, b) => Number(b.id === focus) - Number(a.id === focus));
+  const carteIas = iasTriees.length > 0 && (
+    <>
+      <p className="ae-surtitre">{iasTriees.length === 1 ? 'Une IA inconnue à regarder' : `${iasTriees.length} IA inconnues à regarder`}</p>
+      {iasTriees.map((ia) => (
+        <CarteIa
+          key={ia.id}
+          ia={ia}
+          poste={nomsPostes[ia.poste_id] ?? 'un ordinateur'}
+          occupe={occupe}
+          onGarder={() => agir(() => api.garderIa(ia.id), `${ia.nom} peut rester. Aether ne la signalera plus.`)}
+          onRetirer={() => agir(() => api.retirerIa(ia.id), `${ia.nom} va être arrêtée sur l’ordinateur.`)}
+        />
+      ))}
+    </>
+  );
+  // Une IA ouverte depuis sa notification passe avant les demandes.
+  const iaDAbord = ias.some((x) => x.id === focus);
 
   return (
     <Cadre droite={<button className="ae-bouton ae-bouton--discret" type="button" onClick={props.onQuitter}>Se déconnecter</button>}>
       {message && <p className="ae-carte message" role="status">{message}</p>}
 
+      {iaDAbord && carteIas}
+
       {liste === null ? (
         <p className="ae-discret">Chargement…</p>
-      ) : liste.length === 0 ? (
+      ) : liste.length === 0 && ias.length === 0 ? (
         <section className="ae-carte calme">
           <span className="ae-statut ae-statut--ok">OK</span>
           <h1 className="ae-titre">Rien à décider</h1>
           <p className="ae-discret">Aether vérifie chaque action avant qu’elle parte. Vous serez prévenu ici dès qu’une action demande votre accord.</p>
         </section>
-      ) : (
+      ) : liste.length === 0 ? null : (
         <>
           <p className="ae-surtitre">{liste.length === 1 ? 'Une action attend votre accord' : `${liste.length} actions attendent votre accord`}</p>
           {liste.map((d) => (
@@ -180,6 +210,8 @@ function Decisions(props: { api: ReturnType<typeof creerApi>; personne: Personne
           ))}
         </>
       )}
+
+      {!iaDAbord && carteIas}
 
       {alertes && alertes !== 'actives' && <RecevoirAlertes etat={alertes} onActiver={async () => {
         try { setAlertes(await activerAlertes(api)); } catch { setMessage('Les alertes n’ont pas pu être activées sur ce téléphone.'); }
