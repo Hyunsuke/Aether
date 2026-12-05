@@ -1,0 +1,8 @@
+{
+  "name": "aether-prototype-push",
+  "private": true,
+  "type": "module",
+  "description": "Prototype de notification web pour la page téléphone (issue #6)",
+  "scripts": { "start": "node serveur.mjs", "cles": "web-push generate-vapid-keys --json > cles-vapid.json" },
+  "dependencies": { "web-push": "^3.6.7" }
+}

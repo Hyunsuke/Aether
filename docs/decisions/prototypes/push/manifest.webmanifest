@@ -1,0 +1,9 @@
+{
+  "name": "Aether",
+  "short_name": "Aether",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F2F1F6",
+  "theme_color": "#0E0B1D",
+  "icons": [{ "src": "/logo.svg", "sizes": "any", "type": "image/svg+xml" }]
+}
