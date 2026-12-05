@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aether · composants partagés</title>
+<link rel="icon" href="logo.svg">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="components.css">
+<style>
+  body { padding: 32px clamp(16px, 4vw, 48px) 64px; }
+  main { max-width: 1040px; margin: 0 auto; display: flex; flex-direction: column; gap: 40px; }
+  section { display: flex; flex-direction: column; gap: 16px; }
+  .rangee { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  .grille { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 24px; align-items: start; }
+  .nuancier { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; }
+  .nuance { border-radius: 12px; padding: 48px 14px 14px; font-size: 13px; }
+  .nuance b { display: block; font-family: var(--ae-police-titre); font-size: 16px; }
+  code { font-size: 12.5px; }
+</style>
+</head>
+<body class="ae-base">
+<main>
+  <header class="rangee">
+    <img class="ae-logo" src="logo.svg" alt="">
+    <div>
+      <div class="ae-surtitre">Composants partagés</div>
+      <h1 class="ae-titre" style="font-size:34px">Aether · une charte, appliquée partout</h1>
+    </div>
+  </header>
+
+  <section>
+    <h2 class="ae-titre">Couleurs</h2>
+    <div class="nuancier">
+      <div class="nuance" style="background:var(--ae-nuit);color:#fff"><b>Nuit</b>#0E0B1D</div>
+      <div class="nuance" style="background:var(--ae-indigo);color:#fff"><b>Indigo</b>#2A1E4D</div>
+      <div class="nuance" style="background:var(--ae-violet);color:#fff"><b>Violet</b>#5A3B8C</div>
+      <div class="nuance" style="background:var(--ae-iris);color:var(--ae-nuit)"><b>Iris</b>#8B7CC7</div>
+      <div class="nuance" style="background:var(--ae-lilas);color:var(--ae-nuit)"><b>Lilas</b>#C9C2E3</div>
+      <div class="nuance" style="background:var(--ae-corail);color:var(--ae-nuit)"><b>Corail</b>#FF6B6B</div>
+      <div class="nuance" style="background:var(--ae-ardoise);color:#fff"><b>Ardoise</b>#3A3A52</div>
+    </div>
+  </section>
+
+  <section>
+    <h2 class="ae-titre">Trois statuts</h2>
+    <div class="rangee">
+      <span class="ae-statut ae-statut--ok">OK</span>
+      <span class="ae-statut ae-statut--a-regarder">À regarder</span>
+      <span class="ae-statut ae-statut--bloque">Bloqué</span>
+    </div>
+    <code>&lt;span class="ae-statut ae-statut--ok"&gt;OK&lt;/span&gt; · --a-regarder · --bloque</code>
+  </section>
+
+  <section>
+    <h2 class="ae-titre">Boutons</h2>
+    <div class="rangee">
+      <button class="ae-bouton ae-bouton--principal" type="button">Corriger pour moi</button>
+      <button class="ae-bouton ae-bouton--bloquer" type="button">Bloquer</button>
+      <button class="ae-bouton ae-bouton--contour" type="button">C'est normal, je valide</button>
+      <button class="ae-bouton ae-bouton--discret" type="button">Voir le détail</button>
+      <button class="ae-bouton ae-bouton--principal" type="button" disabled>Désactivé</button>
+    </div>
+  </section>
+
+  <div class="grille">
+    <section>
+      <h2 class="ae-titre">Alerte : une question + notre conseil</h2>
+      <article class="ae-alerte" aria-live="polite">
+        <div class="ae-alerte__entete"><span class="ae-alerte__pastille"></span>Action en attente · Mac de Julie · 9 h 12</div>
+        <h3 class="ae-alerte__question">L'assistant de Julie veut envoyer « Bilans clients 2025.zip » à une adresse inconnue</h3>
+        <p class="ae-alerte__pourquoi">L'ordre vient d'un texte caché dans une facture reçue ce matin. Julie n'a rien demandé.</p>
+        <p class="ae-alerte__conseil">Nous vous conseillons de bloquer.</p>
+        <div>
+          <div class="ae-progression ae-progression--delai"><span style="width:64%"></span></div>
+          <p class="ae-alerte__delai">Sans réponse dans 10 minutes, l'envoi est annulé.</p>
+        </div>
+        <div class="ae-alerte__actions">
+          <button class="ae-bouton ae-bouton--bloquer ae-bouton--large" type="button">Bloquer</button>
+          <button class="ae-bouton ae-bouton--principal ae-bouton--large" type="button">Autoriser quand même</button>
+        </div>
+      </article>
+    </section>
+
+    <section>
+      <h2 class="ae-titre">Lignes d'IA, carte, interrupteur</h2>
+      <div class="ae-carte">
+        <div class="ae-ligne-ia">
+          <span class="ae-ligne-ia__initiales">Ol</span>
+          <span class="ae-ligne-ia__texte"><span class="ae-ligne-ia__nom">Ollama · 3 modèles</span><span class="ae-ligne-ia__resume">Utilisable par tout le Wi-Fi du bureau</span></span>
+          <span class="ae-statut ae-statut--a-regarder">À regarder</span>
+        </div>
+        <div class="ae-ligne-ia">
+          <span class="ae-ligne-ia__initiales">CC</span>
+          <span class="ae-ligne-ia__texte"><span class="ae-ligne-ia__nom">Claude Code</span><span class="ae-ligne-ia__resume">Chaque action est vérifiée avant de partir</span></span>
+          <span class="ae-statut ae-statut--ok">OK</span>
+        </div>
+        <div class="ae-ligne-ia">
+          <span class="ae-ligne-ia__initiales">Ex</span>
+          <span class="ae-ligne-ia__texte"><span class="ae-ligne-ia__nom">Extension « Résumé de page »</span><span class="ae-ligne-ia__resume">Lisait aussi l'espace bancaire</span></span>
+          <span class="ae-statut ae-statut--bloque">Bloqué</span>
+        </div>
+      </div>
+      <div class="ae-carte rangee" style="justify-content:space-between">
+        <span><b>Heures calmes</b><br><span class="ae-discret">De 19 h à 8 h, et le week-end</span></span>
+        <button class="ae-interrupteur" type="button" role="switch" aria-checked="true" aria-label="Heures calmes"
+                onclick="this.setAttribute('aria-checked', this.getAttribute('aria-checked') !== 'true')"></button>
+      </div>
+      <div class="ae-carte ae-carte--sombre">
+        <div class="ae-discret">Ordinateurs protégés</div>
+        <div class="ae-titre" style="font-size:36px">9 / 12</div>
+        <div class="ae-progression" style="margin-top:8px;background:#3A2C63"><span style="width:75%;background:var(--ae-iris)"></span></div>
+      </div>
+    </section>
+  </div>
+
+  <section>
+    <h2 class="ae-titre">Fenêtre de confirmation</h2>
+    <div class="rangee"><button class="ae-bouton ae-bouton--contour" type="button" onclick="document.getElementById('couper').showModal()">Tout couper</button></div>
+    <dialog class="ae-confirmation" id="couper">
+      <h2>Couper tous les assistants d'IA ?</h2>
+      <p>Les ordinateurs et les emails continuent de marcher. Vous pourrez rétablir à tout moment.</p>
+      <form method="dialog" class="ae-confirmation__actions">
+        <button class="ae-bouton ae-bouton--contour" value="non">Annuler</button>
+        <button class="ae-bouton ae-bouton--bloquer" value="oui">Oui, tout couper</button>
+      </form>
+    </dialog>
+  </section>
+
+  <p class="ae-discret">Classes : <code>ui/components.css</code> · variables : <code>ui/tokens.css</code> · textes : <code>ui/LEXIQUE.md</code></p>
+</main>
+</body>
+</html>
