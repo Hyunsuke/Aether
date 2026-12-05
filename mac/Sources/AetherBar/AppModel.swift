@@ -220,6 +220,15 @@ final class AppModel: ObservableObject {
     }
 
     func stop(_ f: Finding) {
+        // Toujours confirmer : arrêter un programme peut faire perdre un travail non enregistré.
+        let alert = NSAlert()
+        alert.messageText = "Arrêter « \(f.name) » ?"
+        alert.informativeText = "Le programme se ferme tout de suite. Le travail non enregistré peut être perdu. Les autres sessions et applications ne sont pas touchées."
+        alert.addButton(withTitle: "Arrêter")
+        alert.addButton(withTitle: "Annuler")
+        alert.buttons.first?.hasDestructiveAction = true
+        NSApp.activate(ignoringOtherApps: true)
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
         for pid in f.pids where pid != getpid() { kill(pid, SIGTERM) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self.refresh() }
     }

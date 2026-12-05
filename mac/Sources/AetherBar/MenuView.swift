@@ -54,17 +54,17 @@ struct MenuView: View {
             } else if model.suspendu {
                 chip("Suspendu par le dirigeant", bg: Palette.corailPale)
             } else if model.riskCount > 0 {
-                chip("\(model.riskCount) point\(model.riskCount > 1 ? "s" : "") à traiter", bg: Palette.corailPale)
+                chip("\(model.riskCount) point\(model.riskCount > 1 ? "s" : "") à regarder", bg: Palette.corailPale)
             } else if model.result != nil {
-                chip("Rien d’urgent", bg: Palette.lilasPale)
+                chip("Rien d’urgent", bg: Palette.lilasPale, icon: "checkmark")
             }
         }
         .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 12)
     }
 
-    private func chip(_ text: String, bg: Color) -> some View {
+    private func chip(_ text: String, bg: Color, icon: String = "exclamationmark.triangle.fill") -> some View {
         HStack(spacing: 5) {
-            Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 10))
+            Image(systemName: icon).font(.system(size: 10, weight: .bold))
             Text(text).font(.system(size: 12, weight: .semibold))
         }
         .padding(.horizontal, 10).padding(.vertical, 5)
@@ -185,7 +185,7 @@ struct MenuView: View {
     private var footer: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 14) {
-                statusLine("Hook Claude Code", model.result?.hookInstalled == true ? "branché" : "non branché", ok: model.result?.hookInstalled == true)
+                statusLine("Claude Code protégé", model.result?.hookInstalled == true ? "oui" : "non", ok: model.result?.hookInstalled == true)
                 statusLine("Service", !model.relie ? "pas relié" : model.serverReachable == true ? "relié" : model.serverReachable == false ? "injoignable" : "…", ok: model.relie && model.serverReachable == true)
             }
             HStack(spacing: 8) {

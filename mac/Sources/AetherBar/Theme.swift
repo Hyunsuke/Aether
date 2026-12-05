@@ -70,7 +70,7 @@ struct StatusChip: View {
         let (bg, fg, border, dot): (Color, Color, Color, Color) = {
             switch risk {
             case "ok": return (Palette.lilasPale, Palette.indigo, Palette.lilasPale, Palette.violet)
-            case "risk": return (Palette.corailPale, Palette.nuit, Palette.corailPale, Palette.corail)
+            case "bloque": return (Palette.corailPale, Palette.nuit, Palette.corailPale, Palette.corail)
             default: return (.white, Palette.violet, Palette.iris, Palette.iris)
             }
         }()
