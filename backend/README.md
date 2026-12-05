@@ -39,12 +39,20 @@ Un prestataire ne voit une organisation cliente que si une ligne `acces` le reli
 
 Migrations : `migrations/NNN_nom.sql`, appliquées une seule fois, dans l'ordre, au démarrage (`npm run migrate` pour les lancer seules).
 
-## Déployer (Render + Neon, offres gratuites)
+## Base Neon
 
-1. **Neon** : créer un projet PostgreSQL et copier la chaîne de connexion (`postgres://…?sslmode=require`).
-2. **Render** : New → Web Service, depuis ce dépôt :
+Le projet Neon est lié par `neon.ts` (`neon init`). `neon deploy` écrit les accès dans `backend/.env.local` (ignoré par git, ne jamais le commiter) ; `npm start` et `npm run migrate` le lisent s'il existe.
+
+- `DATABASE_URL` : connexion mutualisée (hôte `-pooler`), pour les requêtes de l'application
+- `DATABASE_URL_UNPOOLED` : connexion directe, pour les migrations (le pooler ne garde pas l'état de session)
+
+Sans `.env.local`, tout part sur le PostgreSQL docker local. `npm test` utilise toujours le docker local.
+
+## Déployer (Render, offre gratuite)
+
+1. **Render** : New → Web Service, depuis ce dépôt :
    - Branch : `maquetteTest` ; Root Directory : `backend`
    - Runtime : Node ; Build Command : `npm ci --omit=dev` ; Start Command : `npm start`
    - Health Check Path : `/health`
-   - Variables : `DATABASE_URL` = chaîne Neon, `NODE_ENV` = `production`
-3. Le service s'endort après 15 minutes sans requête : ouvrir `/health` avant chaque démo (premier appel ≈ 50 s).
+   - Variables : `DATABASE_URL` et `DATABASE_URL_UNPOOLED` (les valeurs de `.env.local`), `NODE_ENV` = `production`, `CONSOLE_URL` = adresse de la console
+2. Le service s'endort après 15 minutes sans requête : ouvrir `/health` avant chaque démo (premier appel ≈ 50 s).

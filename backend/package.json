@@ -2,10 +2,12 @@
   "name": "aether-backend",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22.18" },
+  "engines": {
+    "node": ">=22.18"
+  },
   "scripts": {
-    "start": "node src/server.ts",
-    "migrate": "node src/migrate.ts",
+    "start": "node --env-file-if-exists=.env.local src/server.ts",
+    "migrate": "node --env-file-if-exists=.env.local src/migrate.ts",
     "typecheck": "tsc",
     "test": "node --test test/*.test.ts"
   },
@@ -15,6 +17,7 @@
     "pg": "^8.23.1"
   },
   "devDependencies": {
+    "@neon/config": "^1.14.17",
     "@types/node": "^22.19.0",
     "@types/pg": "^8.23.1",
     "typescript": "^7.0.2"

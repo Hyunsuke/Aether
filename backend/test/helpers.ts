@@ -10,6 +10,7 @@ await c.connect();
 await c.query(`DROP DATABASE IF EXISTS ${nom} WITH (FORCE)`);
 await c.query(`CREATE DATABASE ${nom}`);
 await c.end();
+delete process.env.DATABASE_URL_UNPOOLED;
 process.env.DATABASE_URL = admin.replace(/\/aether$/, `/${nom}`);
 
 export const { db } = await import('../src/db.ts');

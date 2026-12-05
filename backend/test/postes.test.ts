@@ -9,7 +9,8 @@ after(async () => { await app.close(); await db.end(); });
 
 const morel = await org('Cabinet Morel Expertise');
 const claire = await personne(morel, 'dirigeant');
-const autre = await personne(await org('Autre'), 'dirigeant');
+const autreOrg = await org('Autre');
+const autre = await personne(autreOrg, 'dirigeant');
 
 async function enroler(nom = 'Mac de Julie') {
   const lien = (await app.inject({ method: 'POST', url: `/v1/postes/liens-installation?organisation_id=${morel}`, headers: claire.headers })).json();
@@ -118,7 +119,7 @@ test('patch: leave, user change, retire revokes the token', async () => {
   assert.equal(r.personne.nom, 'Julie');
   r = (await app.inject({ method: 'PATCH', url, headers: claire.headers, payload: { en_conge_jusquau: null } })).json();
   assert.equal(r.etat, 'actif');
-  const etranger = (await db.query("INSERT INTO personnes (organisation_id, nom, email, role) SELECT id, 'X', $1, 'salarie' FROM organisations WHERE nom = 'Autre' RETURNING id", [`${randomUUID()}@x.example`])).rows[0].id;
+  const etranger = (await db.query("INSERT INTO personnes (organisation_id, nom, email, role) VALUES ($1, 'X', $2, 'salarie') RETURNING id", [autreOrg, `${randomUUID()}@x.example`])).rows[0].id;
   assert.equal((await app.inject({ method: 'PATCH', url, headers: claire.headers, payload: { personne_id: etranger } })).statusCode, 400);
   assert.equal((await app.inject({ method: 'PATCH', url, headers: autre.headers, payload: { retirer: true } })).statusCode, 404);
   assert.equal((await app.inject({ method: 'PATCH', url, headers: claire.headers, payload: { retirer: true } })).json().etat, 'retire');
