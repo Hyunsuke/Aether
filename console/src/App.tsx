@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import logo from '../../ui/logo.svg';
 import { api, type Inscription } from './api.ts';
+import { HomePage } from './HomePage.tsx';
 import { closeSession, forgetSessionOnDevice, isAuthError, PENDING_SIGNUP_KEY, readPendingSignup, savePendingSignup, STORAGE_KEY, type PendingSignup } from './session.ts';
-import type { AccueilSommaire, Moi, Session } from './types.ts';
+import type { Moi, Session } from './types.ts';
 
 type View = 'chargement' | 'connexion' | 'inscription' | 'verification' | 'attente' | 'bienvenue' | 'app' | 'mot-de-passe' | 'session-indisponible';
 type Page = 'accueil' | 'historique' | 'equipe' | 'reglages';
@@ -197,25 +198,6 @@ function SessionUnavailable({ error, onRetry, onLogout, onForget }: { error: str
   </AuthFrame>;
 }
 
-function HomeSummary({ token, organisationId }: { token: string; organisationId: string }) {
-  const [summary, setSummary] = useState<AccueilSommaire | null>(null);
-  const [error, setError] = useState('');
-  const [retry, setRetry] = useState(0);
-
-  useEffect(() => {
-    let active = true;
-    api.accueil(token, organisationId).then((value) => { if (active) setSummary(value); }).catch((cause) => { if (active) setError(errorText(cause)); });
-    return () => { active = false; };
-  }, [token, organisationId, retry]);
-
-  if (error) return <div className="ae-carte"><p role="alert">{error}</p><button className="ae-bouton ae-bouton--contour" type="button" onClick={() => { setError(''); setRetry(retry + 1); }}>Réessayer</button></div>;
-  if (!summary) return <p role="status">Chargement de l'accueil…</p>;
-  return <div className="overview-grid">
-    <article className="ae-carte overview-highlight"><span className="ae-surtitre">À garder en vue</span><h2 className="ae-titre">{summary.phrase}</h2><p>Retrouvez ici ce qui mérite votre attention.</p></article>
-    <article className="ae-carte ae-carte--sombre overview-count"><span className="ae-discret">Ordinateurs protégés</span><strong>{summary.postes.proteges} / {summary.postes.prevus}</strong><div className="ae-progression"><span style={{ width: `${Math.min(100, Math.round(100 * summary.postes.proteges / Math.max(1, summary.postes.prevus)))}%` }} /></div></article>
-  </div>;
-}
-
 function AppShell({ account, onLogout, onForget }: { account: Account; onLogout: () => Promise<void>; onForget: () => void }) {
   const [page, setPage] = useState<Page>('accueil');
   const [organisationId, setOrganisationId] = useState(account.organisations[0]?.id ?? '');
@@ -256,9 +238,9 @@ function AppShell({ account, onLogout, onForget }: { account: Account; onLogout:
       <main className="app-content">
         {logoutError && <p className="form-message form-message--error" role="alert">La déconnexion n'a pas été confirmée. Votre session reste ouverte sur cet appareil. {logoutError} <button type="button" className="ae-lien" onClick={() => { void requestLogout(); }}>Réessayer</button> ou <button type="button" className="ae-lien" onClick={onForget}>Quitter cet appareil</button>. En quittant, l'accès local sera effacé, mais la session en ligne peut rester active.</p>}
         <div className="app-mobile-picker">{organisationPicker}</div>
-        <div className="app-content__heading"><div><span className="ae-surtitre">{isProvider ? 'Vue prestataire' : 'Votre console'}</span><h1 className="ae-titre">{titles[page]}</h1></div><span className="app-user">{account.personne.nom}</span></div>
+        {page !== 'accueil' && <div className="app-content__heading"><div><span className="ae-surtitre">{isProvider ? 'Vue prestataire' : 'Votre console'}</span><h1 className="ae-titre">{titles[page]}</h1></div><span className="app-user">{account.personne.nom}</span></div>}
         {isProvider && <p className="provider-note">Vous voyez uniquement les informations nécessaires au suivi de cette entreprise.</p>}
-        {page === 'accueil' && organisation && <HomeSummary key={organisation.id} token={account.token} organisationId={organisation.id} />}
+        {page === 'accueil' && organisation && <HomePage key={organisation.id} token={account.token} organisationId={organisation.id} isProvider={isProvider} />}
         {page === 'historique' && <section className="ae-carte placeholder"><h2 className="ae-titre">Les actions de vos assistants d'IA</h2><p>Retrouvez ici les actions vérifiées et les décisions prises.</p></section>}
         {page === 'equipe' && !isProvider && <section className="ae-carte placeholder"><h2 className="ae-titre">Votre équipe</h2><p>Suivez bientôt l'installation d'Aether et l'information des salariés.</p></section>}
         {page === 'reglages' && !isProvider && <section className="ae-carte placeholder"><h2 className="ae-titre">Vos préférences</h2><p>Choisissez bientôt qui reçoit les demandes et à quel moment.</p></section>}
