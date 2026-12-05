@@ -233,7 +233,21 @@ route('POST', '/v1/auth/connexion/{demande_id}/confirmer', 'session', async (req
   send(res, 204);
 });
 route('POST', '/v1/auth/deconnexion', 'session', async (req, res) => { delete db.sessions[bearer(req)]; send(res, 204); });
-route('GET', '/v1/moi', 'session', async (req, res, p, b, s) => send(res, 200, { personne: personne(s), organisations: [organisationDe(personne(s))] }));
+const invitationsDe = (s, acceptees) => db.invitations.filter((i) => i.personne_id === s && !!i.acceptee_le === acceptees).map((i) => i.organisation);
+route('GET', '/v1/moi', 'session', async (req, res, p, b, s) => send(res, 200, {
+  personne: personne(s),
+  organisations: [organisationDe(personne(s)), ...invitationsDe(s, true)],
+  invitations: invitationsDe(s, false).map(({ id, nom }) => ({ id, nom })),
+}));
+for (const choix of ['accepter', 'refuser']) {
+  route('POST', `/v1/moi/invitations/{organisation_id}/${choix}`, 'session', async (req, res, p, b, s) => {
+    const i = db.invitations.find((x) => x.personne_id === s && x.organisation.id === p.organisation_id && !x.acceptee_le);
+    if (!i) return send(res, 404, { erreur: 'Invitation introuvable' });
+    if (choix === 'accepter') i.acceptee_le = now();
+    else db.invitations.splice(db.invitations.indexOf(i), 1);
+    send(res, 204);
+  });
+}
 
 
 // Organisation

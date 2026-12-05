@@ -52,6 +52,8 @@ export function fixture() {
     evenements_vus: new Set(),
     code_installation: 'MOREL-DEMO',
     sessions: { 'session-claire': 'p-claire', 'session-bertin': 'p-bertin' },
+    // Un autre client a ajouté Bertin : invitation à accepter depuis la console (/invitations).
+    invitations: [{ personne_id: 'p-bertin', organisation: { id: 'org-durand', nom: 'Pharmacie Durand', metier: 'pharmacie', postes_prevus: 4, disjoncteur_ouvert: false, demo: true }, acceptee_le: null }],
     reglages: {
       qui_decide: 'dirigeant', delai_minutes: 15, sans_reponse: 'bloquer',
       heures_calmes: { debut: '19:00', fin: '08:00', week_end: true },
