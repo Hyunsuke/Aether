@@ -1,0 +1,22 @@
+# Propriétaires des dossiers (carte complète dans l'issue #1).
+# Une PR qui touche un dossier demande automatiquement la relecture de son propriétaire.
+
+*                              @LeoLEPRETRE
+
+/docs/                         @Patricklevyy
+/docs/decisions/               @LeoLEPRETRE
+/mock/                         @Patricklevyy
+/backend/                      @Patricklevyy
+/backend/src/rules/            @Hyunsuke
+/backend/src/decisions/        @Hyunsuke
+/backend/src/notifications/    @Hyunsuke
+/phone/                        @Hyunsuke
+/console/                      @romaincollignon
+/ui/                           @romaincollignon
+/mac/                          @LeoLEPRETRE
+/mac/Sources/AetherScan/       @VictorLAZOORE
+/scripts/                      @LeoLEPRETRE
+/server/                       @LeoLEPRETRE
+/adapters/                     @VictorLAZOORE
+/site/                         @VictorLAZOORE
+/reports/                      @VictorLAZOORE

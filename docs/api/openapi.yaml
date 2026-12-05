@@ -1,0 +1,854 @@
+openapi: 3.1.0
+info:
+  title: Aether · API du service en ligne (démo)
+  version: 0.1.0
+  description: |
+    Contrat entre le service en ligne (backend/), l'agent Mac et les hooks (mac/, adapters/),
+    la console (console/), la page téléphone (phone/) et le site public (site/).
+    Objets : docs/data-model.md. Événements et format d'action commun : docs/events.md.
+    Serveur factice qui suit ce contrat : `node mock/server.mjs` (port 4800).
+
+    Propriétaires : Patrick pour l'ensemble ; Henri pour les routes marquées « règles et décisions ».
+servers:
+  - url: http://localhost:4800
+    description: Serveur factice
+  - url: https://aether-demo.onrender.com
+    description: Service de démo (adresse définitive fixée par l'issue #10)
+
+tags:
+  - name: Comptes
+  - name: Organisation
+  - name: Postes
+  - name: Côté poste
+    description: Routes appelées par l'agent Mac et les hooks, avec le jeton du poste
+  - name: Actions et décisions
+    description: Règles et décisions (propriétaire Henri)
+  - name: IA
+  - name: Réglages
+  - name: Notifications
+  - name: Scan et démo
+
+security:
+  - session: []
+
+paths:
+  # ------------------------------------------------------------------ Comptes
+  /v1/auth/inscription:
+    post:
+      tags: [Comptes]
+      summary: Créer un compte dirigeant et son organisation
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nom, email, mot_de_passe, organisation]
+              properties:
+                nom: { type: string, example: Claire Morel }
+                email: { type: string, format: email, example: claire.morel@morel-expertise.example }
+                mot_de_passe: { type: string, minLength: 12 }
+                organisation:
+                  type: object
+                  required: [nom, metier]
+                  properties:
+                    nom: { type: string, example: Cabinet Morel Expertise }
+                    metier: { $ref: '#/components/schemas/Metier' }
+                    postes_prevus: { type: integer, example: 12 }
+                scan_id: { type: string, description: Résultat de scan gratuit à rattacher (« Repris de votre scan »), nullable: true }
+      responses:
+        '201':
+          description: Compte créé, un code à 6 chiffres est envoyé par email
+          content:
+            application/json:
+              schema: { type: object, properties: { personne_id: { type: string } } }
+        '409': { description: Email déjà utilisé }
+  /v1/auth/verification:
+    post:
+      tags: [Comptes]
+      summary: Valider l'email avec le code à 6 chiffres
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, code]
+              properties:
+                email: { type: string }
+                code: { type: string, pattern: '^[0-9]{6}$' }
+      responses:
+        '200':
+          description: Email vérifié, session ouverte
+          content: { application/json: { schema: { $ref: '#/components/schemas/Session' } } }
+        '400': { description: Code faux ou expiré }
+  /v1/auth/connexion:
+    post:
+      tags: [Comptes]
+      summary: Demander une connexion ; validée ensuite par « C'est moi » sur le téléphone
+      description: |
+        Si la personne a un téléphone abonné aux notifications, la réponse est `en_attente` et une notification
+        « C'est moi » part. Sinon (première connexion), la session est ouverte directement.
+        Le message d'erreur ne révèle jamais si le compte existe.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, mot_de_passe]
+              properties:
+                email: { type: string }
+                mot_de_passe: { type: string }
+      responses:
+        '200':
+          description: Connexion ouverte ou en attente de « C'est moi »
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/Session'
+                  - type: object
+                    properties:
+                      etat: { const: en_attente }
+                      demande_id: { type: string }
+                      lieu: { type: string, example: Lyon · Mac · à l'instant }
+        '401': { description: Email ou mot de passe incorrect }
+  /v1/auth/connexion/{demande_id}:
+    get:
+      tags: [Comptes]
+      summary: Attendre la validation « C'est moi » (à interroger toutes les 2 secondes)
+      security: []
+      parameters: [ { $ref: '#/components/parameters/DemandeId' } ]
+      responses:
+        '200':
+          description: Toujours en attente, ou session ouverte
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/Session'
+                  - type: object
+                    properties: { etat: { enum: [en_attente, refusee, expiree] } }
+  /v1/auth/connexion/{demande_id}/confirmer:
+    post:
+      tags: [Comptes]
+      summary: « C'est moi » touché sur le téléphone
+      parameters: [ { $ref: '#/components/parameters/DemandeId' } ]
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { accepter: { type: boolean, default: true } } }
+      responses:
+        '204': { description: Enregistré }
+  /v1/auth/deconnexion:
+    post:
+      tags: [Comptes]
+      summary: Fermer la session
+      responses:
+        '204': { description: Session fermée }
+  /v1/moi:
+    get:
+      tags: [Comptes]
+      summary: Personne connectée et organisations accessibles
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  personne: { $ref: '#/components/schemas/Personne' }
+                  organisations: { type: array, items: { $ref: '#/components/schemas/Organisation' } }
+
+  # ------------------------------------------------------------------ Organisation
+  /v1/organisation/accueil:
+    get:
+      tags: [Organisation]
+      summary: Tout ce qu'affiche l'accueil du dirigeant
+      parameters: [ { $ref: '#/components/parameters/OrganisationId' } ]
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { $ref: '#/components/schemas/Accueil' } } }
+  /v1/organisation/disjoncteur:
+    post:
+      tags: [Organisation]
+      summary: Tout couper ou rétablir
+      description: |
+        `ouvert: true` refuse toute action des agents à hooks et envoie la commande `couper_tout` à chaque poste.
+        `ouvert: false` envoie `retablir`.
+      parameters: [ { $ref: '#/components/parameters/OrganisationId' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [ouvert], properties: { ouvert: { type: boolean } } }
+      responses:
+        '200':
+          description: Nouvel état
+          content: { application/json: { schema: { type: object, properties: { disjoncteur_ouvert: { type: boolean } } } } }
+  /v1/personnes:
+    get:
+      tags: [Organisation]
+      summary: Personnes de l'organisation (équipe)
+      parameters: [ { $ref: '#/components/parameters/OrganisationId' } ]
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Personne' } } } }
+    post:
+      tags: [Organisation]
+      summary: Ajouter une personne (envoie le lien d'installation et la note d'information)
+      parameters: [ { $ref: '#/components/parameters/OrganisationId' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nom, email, role]
+              properties:
+                nom: { type: string }
+                email: { type: string }
+                role: { $ref: '#/components/schemas/Role' }
+      responses:
+        '201':
+          description: Créée
+          content: { application/json: { schema: { $ref: '#/components/schemas/Personne' } } }
+  /v1/personnes/{personne_id}/note-lue:
+    post:
+      tags: [Organisation]
+      summary: Confirmation de lecture de la note d'information (gardée comme preuve)
+      security: []
+      parameters:
+        - { name: personne_id, in: path, required: true, schema: { type: string } }
+        - { name: code, in: query, required: true, description: Code reçu par email avec la note, schema: { type: string } }
+      responses:
+        '204': { description: Enregistrée }
+
+  # ------------------------------------------------------------------ Postes
+  /v1/postes/liens-installation:
+    post:
+      tags: [Postes]
+      summary: Créer un lien d'installation pour l'organisation
+      parameters: [ { $ref: '#/components/parameters/OrganisationId' } ]
+      responses:
+        '201':
+          description: Lien créé
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code_installation: { type: string, example: MOREL-7K2Q }
+                  url: { type: string }
+                  expire_le: { type: string, format: date-time }
+  /v1/postes/enrolement:
+    post:
+      tags: [Côté poste]
+      summary: Échanger un code d'installation contre le jeton du poste
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code_installation, nom, systeme]
+              properties:
+                code_installation: { type: string }
+                nom: { type: string, example: Mac de Julie }
+                systeme: { type: string, example: macOS 15.7 }
+                version_agent: { type: string }
+      responses:
+        '201':
+          description: Poste enrôlé. Le jeton n'est donné qu'une fois
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  poste_id: { type: string }
+                  jeton: { type: string }
+        '404': { description: Code inconnu ou expiré }
+  /v1/postes:
+    get:
+      tags: [Postes]
+      summary: Ordinateurs de l'organisation
+      parameters: [ { $ref: '#/components/parameters/OrganisationId' } ]
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Poste' } } } }
+  /v1/postes/{poste_id}:
+    patch:
+      tags: [Postes]
+      summary: En congé, retirer, changer d'utilisateur
+      parameters: [ { $ref: '#/components/parameters/PosteId' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                en_conge_jusquau: { type: string, format: date, nullable: true }
+                personne_id: { type: string, description: Changement d'utilisateur (l'historique est archivé) }
+                retirer: { type: boolean }
+      responses:
+        '200':
+          description: Poste à jour
+          content: { application/json: { schema: { $ref: '#/components/schemas/Poste' } } }
+  /v1/postes/{poste_id}/commandes:
+    post:
+      tags: [Postes]
+      summary: Envoyer une commande à un poste (arrêter un programme, corriger, couper, rétablir)
+      parameters: [ { $ref: '#/components/parameters/PosteId' } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/NouvelleCommande' } } }
+      responses:
+        '201':
+          description: Commande créée
+          content: { application/json: { schema: { $ref: '#/components/schemas/Commande' } } }
+
+  # ------------------------------------------------------------------ Côté poste
+  /v1/evenements:
+    post:
+      tags: [Côté poste]
+      summary: Envoyer un lot d'événements (signal, inventaire, IA inconnue, arrêt, résultat de commande)
+      security: [ { jetonPoste: [] } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [evenements]
+              properties:
+                evenements: { type: array, maxItems: 100, items: { $ref: '#/components/schemas/Evenement' } }
+      responses:
+        '200':
+          description: Lot reçu (les `id` déjà vus sont ignorés)
+          content:
+            application/json:
+              schema: { type: object, properties: { recus: { type: integer }, ignores: { type: integer } } }
+  /v1/postes/moi/commandes:
+    get:
+      tags: [Côté poste]
+      summary: Commandes en attente pour ce poste (toutes les 10 secondes)
+      security: [ { jetonPoste: [] } ]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  disjoncteur_ouvert: { type: boolean }
+                  commandes: { type: array, items: { $ref: '#/components/schemas/Commande' } }
+  /v1/postes/moi/demandes:
+    get:
+      tags: [Côté poste]
+      summary: Actions de ce poste en attente ou décidées récemment (panneau salarié)
+      security: [ { jetonPoste: [] } ]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Demande' } }
+
+  # ------------------------------------------------------------------ Actions et décisions
+  /v1/actions:
+    post:
+      tags: [Actions et décisions, Côté poste]
+      summary: Vérifier une action d'agent (appelé par chaque hook)
+      description: |
+        Le corps est le format d'action commun de docs/events.md. Le service applique les règles et répond
+        `autorisee`, `refusee` ou `en_attente`. En cas de doute, il refuse : jamais l'inverse.
+        Propriétaire : Henri (règles et décisions).
+      security: [ { jetonPoste: [] } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ActionAgent' } } }
+      responses:
+        '200':
+          description: Verdict
+          content: { application/json: { schema: { $ref: '#/components/schemas/ReponseAction' } } }
+    get:
+      tags: [Actions et décisions]
+      summary: Historique des actions
+      parameters:
+        - $ref: '#/components/parameters/OrganisationId'
+        - { name: filtre, in: query, schema: { enum: [tout, retenues, bloquees, autorisees] } }
+        - { name: poste_id, in: query, schema: { type: string } }
+        - { name: apres, in: query, description: Curseur de pagination, schema: { type: string } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  actions: { type: array, items: { $ref: '#/components/schemas/Action' } }
+                  suivant: { type: string, nullable: true }
+  /v1/actions/{action_id}/attente:
+    get:
+      tags: [Actions et décisions, Côté poste]
+      summary: Attendre la décision sur une action retenue (attente longue, 25 s au plus)
+      security: [ { jetonPoste: [] } ]
+      parameters:
+        - { name: action_id, in: path, required: true, schema: { type: string } }
+        - { name: timeout, in: query, schema: { type: integer, maximum: 25, default: 20 } }
+      responses:
+        '200':
+          description: État de l'action (toujours `en_attente` si rien n'a changé pendant l'attente)
+          content: { application/json: { schema: { $ref: '#/components/schemas/ReponseAction' } } }
+  /v1/decisions:
+    get:
+      tags: [Actions et décisions]
+      summary: Décisions à prendre par la personne connectée
+      parameters:
+        - $ref: '#/components/parameters/OrganisationId'
+        - { name: etat, in: query, schema: { enum: [en_attente, recentes] } }
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Decision' } } } }
+  /v1/decisions/{decision_id}:
+    post:
+      tags: [Actions et décisions]
+      summary: Bloquer ou autoriser (téléphone ou console)
+      parameters: [ { $ref: '#/components/parameters/DecisionId' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [resultat, via]
+              properties:
+                resultat: { enum: [autorisee, refusee] }
+                via: { enum: [telephone, console] }
+      responses:
+        '200':
+          description: Décision enregistrée
+          content: { application/json: { schema: { $ref: '#/components/schemas/Decision' } } }
+        '409': { description: Déjà décidée ou expirée }
+  /v1/decisions/{decision_id}/revenir:
+    post:
+      tags: [Actions et décisions]
+      summary: Revenir sur une décision (24 heures au plus). Ne rejoue jamais l'action
+      parameters: [ { $ref: '#/components/parameters/DecisionId' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [resultat], properties: { resultat: { enum: [autorisee, refusee] } } }
+      responses:
+        '200':
+          description: Décision modifiée
+          content: { application/json: { schema: { $ref: '#/components/schemas/Decision' } } }
+        '409': { description: Plus de 24 heures après la décision }
+  /v1/decisions/{decision_id}/mot:
+    post:
+      tags: [Actions et décisions, Côté poste]
+      summary: Mot du salarié pour le dirigeant
+      security: [ { jetonPoste: [] } ]
+      parameters: [ { $ref: '#/components/parameters/DecisionId' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [mot], properties: { mot: { type: string, maxLength: 280 } } }
+      responses:
+        '204': { description: Ajouté }
+
+  # ------------------------------------------------------------------ IA
+  /v1/ias:
+    get:
+      tags: [IA]
+      summary: IA trouvées sur tous les postes de l'organisation
+      parameters:
+        - $ref: '#/components/parameters/OrganisationId'
+        - { name: statut, in: query, schema: { $ref: '#/components/schemas/Statut' } }
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/IA' } } } }
+  /v1/ias/{ia_id}/valider:
+    post:
+      tags: [IA]
+      summary: « C'est normal, je valide »
+      parameters: [ { $ref: '#/components/parameters/IaId' } ]
+      responses:
+        '200':
+          description: IA validée
+          content: { application/json: { schema: { $ref: '#/components/schemas/IA' } } }
+  /v1/ias/{ia_id}/corriger:
+    post:
+      tags: [IA]
+      summary: « Corriger pour moi » (envoie la commande `corriger` au poste)
+      parameters: [ { $ref: '#/components/parameters/IaId' } ]
+      responses:
+        '201':
+          description: Commande envoyée
+          content: { application/json: { schema: { $ref: '#/components/schemas/Commande' } } }
+  /v1/ias/{ia_id}/retirer:
+    post:
+      tags: [IA]
+      summary: « La retirer » (arrête le programme et le passe en `bloque`)
+      parameters: [ { $ref: '#/components/parameters/IaId' } ]
+      responses:
+        '201':
+          description: Commande envoyée
+          content: { application/json: { schema: { $ref: '#/components/schemas/Commande' } } }
+
+  # ------------------------------------------------------------------ Réglages
+  /v1/reglages:
+    get:
+      tags: [Réglages]
+      summary: Réglages de l'organisation
+      parameters: [ { $ref: '#/components/parameters/OrganisationId' } ]
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { $ref: '#/components/schemas/Reglages' } } }
+    put:
+      tags: [Réglages]
+      summary: Enregistrer les réglages
+      parameters: [ { $ref: '#/components/parameters/OrganisationId' } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/Reglages' } } }
+      responses:
+        '200':
+          description: Enregistrés
+          content: { application/json: { schema: { $ref: '#/components/schemas/Reglages' } } }
+  /v1/regles:
+    get:
+      tags: [Réglages, Actions et décisions]
+      summary: Catalogue des règles
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Regle' } } } }
+
+  # ------------------------------------------------------------------ Notifications
+  /v1/notifications/abonnements:
+    post:
+      tags: [Notifications]
+      summary: Abonner ce téléphone aux notifications web (objet PushSubscription du navigateur)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [endpoint, keys]
+              properties:
+                endpoint: { type: string }
+                keys: { type: object, properties: { p256dh: { type: string }, auth: { type: string } } }
+      responses:
+        '201': { description: Abonné }
+  /v1/notifications/cle-publique:
+    get:
+      tags: [Notifications]
+      summary: Clé publique VAPID pour s'abonner
+      security: []
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object, properties: { cle: { type: string } } } } }
+
+  # ------------------------------------------------------------------ Scan et démo
+  /v1/scans:
+    post:
+      tags: [Scan et démo]
+      summary: Résultat de l'application de scan gratuit
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [metier, estimation, ias]
+              properties:
+                metier: { $ref: '#/components/schemas/Metier' }
+                estimation: { type: integer, description: Nombre d'IA que le dirigeant pensait avoir }
+                ias: { type: array, items: { $ref: '#/components/schemas/IA' } }
+      responses:
+        '201':
+          description: Scan enregistré
+          content: { application/json: { schema: { type: object, properties: { scan_id: { type: string } } } } }
+  /v1/scans/{scan_id}:
+    get:
+      tags: [Scan et démo]
+      summary: Résultat du scan à afficher (comparaison, niveau d'exposition, 3 constats)
+      security: []
+      parameters: [ { name: scan_id, in: path, required: true, schema: { type: string } } ]
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { $ref: '#/components/schemas/ResultatScan' } } }
+  /v1/demo/reinitialiser:
+    post:
+      tags: [Scan et démo]
+      summary: Remettre l'organisation de démo dans son état de départ
+      parameters: [ { $ref: '#/components/parameters/OrganisationId' } ]
+      responses:
+        '204': { description: Réinitialisée }
+  /v1/rapports/envoyer:
+    post:
+      tags: [Scan et démo]
+      summary: Envoyer le rapport du lundi maintenant (démo)
+      parameters: [ { $ref: '#/components/parameters/OrganisationId' } ]
+      responses:
+        '202': { description: Envoi lancé }
+
+components:
+  securitySchemes:
+    session:
+      type: http
+      scheme: bearer
+      description: Jeton de session d'une personne (console, téléphone)
+    jetonPoste:
+      type: http
+      scheme: bearer
+      description: Jeton propre au poste, obtenu à l'enrôlement
+
+  parameters:
+    OrganisationId: { name: organisation_id, in: query, required: true, schema: { type: string } }
+    PosteId: { name: poste_id, in: path, required: true, schema: { type: string } }
+    DecisionId: { name: decision_id, in: path, required: true, schema: { type: string } }
+    IaId: { name: ia_id, in: path, required: true, schema: { type: string } }
+    DemandeId: { name: demande_id, in: path, required: true, schema: { type: string } }
+
+  schemas:
+    Statut: { type: string, enum: [ok, a_regarder, bloque] }
+    Role: { type: string, enum: [dirigeant, associe, prestataire, salarie] }
+    Metier: { type: string, enum: [cabinet_comptable, agence_immobiliere, cabinet_sante, artisan_btp, autre] }
+    Agent: { type: string, enum: [claude-code, cursor, gemini-cli, codex] }
+
+    Session:
+      type: object
+      properties:
+        etat: { const: ouverte }
+        jeton: { type: string }
+        personne: { $ref: '#/components/schemas/Personne' }
+
+    Organisation:
+      type: object
+      properties:
+        id: { type: string }
+        nom: { type: string }
+        metier: { $ref: '#/components/schemas/Metier' }
+        postes_prevus: { type: integer }
+        disjoncteur_ouvert: { type: boolean }
+        demo: { type: boolean }
+
+    Personne:
+      type: object
+      properties:
+        id: { type: string }
+        organisation_id: { type: string }
+        nom: { type: string }
+        email: { type: string }
+        role: { $ref: '#/components/schemas/Role' }
+        note_lue_le: { type: string, format: date-time, nullable: true }
+
+    Poste:
+      type: object
+      properties:
+        id: { type: string }
+        nom: { type: string }
+        personne: { $ref: '#/components/schemas/Personne' }
+        systeme: { type: string }
+        version_agent: { type: string }
+        dernier_signal_le: { type: string, format: date-time }
+        etat: { enum: [actif, eteint, silencieux, aether_arrete, en_conge, retire] }
+        en_conge_jusquau: { type: string, format: date, nullable: true }
+        agents_branches: { type: array, items: { $ref: '#/components/schemas/Agent' } }
+
+    IA:
+      type: object
+      properties:
+        id: { type: string }
+        poste_id: { type: string }
+        cle: { type: string, example: ollama }
+        nom: { type: string, example: Ollama · 3 modèles }
+        editeur: { type: string }
+        categorie: { enum: [application, agent_ligne_de_commande, editeur_de_code, modele_local, extension, programme_inconnu] }
+        indices: { type: array, items: { type: integer, minimum: 1, maximum: 6 } }
+        statut: { $ref: '#/components/schemas/Statut' }
+        pourquoi: { type: string }
+        correction: { type: string, nullable: true }
+        controle: { enum: [action_par_action, detection_et_coupure, detection_seule] }
+        details_techniques: { type: array, items: { type: string } }
+        fournisseurs: { type: array, items: { type: string } }
+
+    ActionAgent:
+      description: Format d'action commun aux quatre agents à hooks (docs/events.md)
+      type: object
+      required: [agent, dossier, outil, type, envoye_le]
+      properties:
+        agent: { $ref: '#/components/schemas/Agent' }
+        session_id: { type: string, nullable: true }
+        dossier: { type: string }
+        outil: { type: string }
+        type: { enum: [commande, lecture, ecriture, web, outil_mcp, sous_agent, autre] }
+        commande: { type: string, nullable: true }
+        chemin: { type: string, nullable: true }
+        url: { type: string, nullable: true }
+        outil_mcp:
+          type: object
+          nullable: true
+          properties: { serveur: { type: string }, outil: { type: string } }
+        envoye_le: { type: string, format: date-time }
+
+    ReponseAction:
+      type: object
+      properties:
+        action_id: { type: string }
+        etat: { enum: [autorisee, refusee, en_attente] }
+        verdict: { $ref: '#/components/schemas/Statut' }
+        raison: { type: string, nullable: true }
+        decision_id: { type: string, nullable: true }
+        relancer_apres_accord: { type: boolean, description: Vrai si le salarié pourra relancer l'action une fois l'accord donné }
+
+    Action:
+      type: object
+      properties:
+        id: { type: string }
+        poste: { type: object, properties: { id: { type: string }, nom: { type: string } } }
+        agent: { $ref: '#/components/schemas/Agent' }
+        type: { enum: [commande, lecture, ecriture, suppression, envoi, web, outil_mcp, sous_agent, autre] }
+        resume: { type: string, maxLength: 240 }
+        destination: { type: string, nullable: true }
+        regle: { type: string, nullable: true }
+        verdict: { $ref: '#/components/schemas/Statut' }
+        etat: { enum: [autorisee, refusee, en_attente, expiree] }
+        decision: { $ref: '#/components/schemas/Decision' }
+        cree_le: { type: string, format: date-time }
+
+    Decision:
+      type: object
+      properties:
+        id: { type: string }
+        action_id: { type: string }
+        question: { type: string, example: L'assistant de Julie veut envoyer « Bilans clients 2025.zip » à une adresse inconnue }
+        pourquoi: { type: string, example: L'ordre vient d'un texte caché dans une facture reçue ce matin. }
+        conseil: { enum: [bloquer, autoriser] }
+        poste: { type: object, properties: { id: { type: string }, nom: { type: string } } }
+        mot_du_salarie: { type: string, nullable: true }
+        expire_le: { type: string, format: date-time }
+        resultat: { enum: [autorisee, refusee, expiree, annulee], nullable: true }
+        par: { type: string, nullable: true }
+        via: { enum: [telephone, console, delai, disjoncteur], nullable: true }
+        decidee_le: { type: string, format: date-time, nullable: true }
+        revisable_jusquau: { type: string, format: date-time, nullable: true }
+
+    Demande:
+      description: Ce que voit le salarié dans son panneau
+      type: object
+      properties:
+        decision_id: { type: string }
+        ce_que_l_ia_voulait_faire: { type: string }
+        a_qui: { type: string, example: Claire }
+        expire_le: { type: string, format: date-time }
+        resultat: { enum: [en_attente, autorisee, refusee, expiree] }
+        mot_du_salarie: { type: string, nullable: true }
+
+    NouvelleCommande:
+      type: object
+      required: [type]
+      properties:
+        type: { enum: [arreter_programme, corriger, retirer_ia, couper_tout, retablir] }
+        parametres: { type: object, additionalProperties: true }
+
+    Commande:
+      allOf:
+        - $ref: '#/components/schemas/NouvelleCommande'
+        - type: object
+          properties:
+            id: { type: string }
+            etat: { enum: [en_attente, appliquee, echec] }
+            creee_le: { type: string, format: date-time }
+
+    Evenement:
+      type: object
+      required: [id, type, version, emis_le, donnees]
+      properties:
+        id: { type: string }
+        type: { enum: [poste.signal, poste.inventaire, ia.inconnue, agent.arret, commande.resultat] }
+        version: { const: 1 }
+        emis_le: { type: string, format: date-time }
+        donnees: { type: object, additionalProperties: true, description: Voir docs/events.md }
+
+    Regle:
+      type: object
+      properties:
+        cle: { type: string }
+        libelle: { type: string }
+        verdict: { enum: [a_regarder, bloque] }
+        reglable: { type: boolean }
+
+    Reglages:
+      type: object
+      properties:
+        qui_decide: { enum: [dirigeant, prestataire, premier] }
+        delai_minutes: { enum: [5, 15, 30] }
+        sans_reponse: { enum: [bloquer, laisser_passer] }
+        heures_calmes:
+          type: object
+          nullable: true
+          properties:
+            debut: { type: string, example: '19:00' }
+            fin: { type: string, example: '08:00' }
+            week_end: { type: boolean }
+        toujours_bloque: { type: array, items: { type: string } }
+        destinataires_rapport: { type: array, items: { type: string } }
+
+    Accueil:
+      type: object
+      properties:
+        phrase: { type: string, example: 2 choses à regarder }
+        a_regarder:
+          type: array
+          items:
+            type: object
+            properties:
+              ia: { $ref: '#/components/schemas/IA' }
+              titre: { type: string }
+              explication: { type: string }
+              detail_technique: { type: string }
+              peut_corriger: { type: boolean }
+        semaine:
+          type: object
+          properties:
+            actions_verifiees: { type: integer }
+            actions_bloquees: { type: integer }
+            alertes_envoyees: { type: integer }
+        postes: { type: object, properties: { proteges: { type: integer }, prevus: { type: integer } } }
+        prestataire: { $ref: '#/components/schemas/Personne' }
+        disjoncteur_ouvert: { type: boolean }
+
+    ResultatScan:
+      type: object
+      properties:
+        scan_id: { type: string }
+        metier: { $ref: '#/components/schemas/Metier' }
+        estimation: { type: integer }
+        trouvees: { type: integer }
+        exposition: { enum: [faible, moyenne, elevee] }
+        constats: { type: array, maxItems: 3, items: { type: object, properties: { titre: { type: string }, explication: { type: string } } } }
+        ias: { type: array, items: { $ref: '#/components/schemas/IA' } }

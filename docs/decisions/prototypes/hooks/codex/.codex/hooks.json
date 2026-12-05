@@ -1,0 +1,12 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|exec_command|apply_patch|mcp__.*",
+        "hooks": [
+          { "type": "command", "command": "../refuser-verif-portail.sh codex || exit 2", "timeout": 90 }
+        ]
+      }
+    ]
+  }
+}

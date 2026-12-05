@@ -1,0 +1,43 @@
+/* Aether · couleurs, typographie, espacements (charte « Une charte, appliquée partout »).
+   Propriétaire : Romain. Utilisé par console/, phone/ et site/. */
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap');
+
+:root {
+  /* Couleurs de la charte */
+  --ae-nuit: #0E0B1D;      /* fonds sombres, texte */
+  --ae-indigo: #2A1E4D;    /* cartes sur fond sombre */
+  --ae-violet: #5A3B8C;    /* actions, grands aplats. Texte blanc dessus. Jamais de texte violet sur Nuit */
+  --ae-iris: #8B7CC7;      /* accents sur fond sombre */
+  --ae-lilas: #C9C2E3;     /* texte secondaire sur fond sombre */
+  --ae-corail: #FF6B6B;    /* risque et « Bloquer » uniquement. Texte Nuit dessus. Jamais pour décorer */
+  --ae-ardoise: #3A3A52;   /* texte secondaire sur fond clair, bordures */
+
+  /* Teintes dérivées */
+  --ae-fond: #F2F1F6;
+  --ae-surface: #FFFFFF;
+  --ae-trait: #E4E1EE;
+  --ae-trait-doux: #EEECF4;
+  --ae-lilas-pale: #ECE9F5;
+  --ae-corail-pale: #FFE3E3;
+  --ae-corail-fond: #FFF1F1;
+
+  /* Typographie */
+  --ae-police-titre: 'Space Grotesk', Inter, system-ui, sans-serif; /* 700 : titres et chiffres */
+  --ae-police-texte: Inter, system-ui, sans-serif;                   /* 400 à 700 : texte courant, 16 px minimum sur mobile */
+
+  /* Échelle */
+  --ae-rayon-petit: 8px;
+  --ae-rayon: 12px;
+  --ae-rayon-grand: 18px;
+  --ae-espace-1: 4px;
+  --ae-espace-2: 8px;
+  --ae-espace-3: 12px;
+  --ae-espace-4: 16px;
+  --ae-espace-5: 24px;
+  --ae-espace-6: 32px;
+  --ae-cible-tactile: 44px;
+
+  /* Mouvement : apparition en fondu 0,7 s, une seule pulsation corail pour une alerte */
+  --ae-fondu: 0.7s ease;
+}

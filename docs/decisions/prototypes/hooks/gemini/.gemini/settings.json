@@ -1,0 +1,12 @@
+{
+  "hooks": {
+    "BeforeTool": [
+      {
+        "matcher": ".*",
+        "hooks": [
+          { "type": "command", "name": "aether-test", "command": "../refuser-verif-portail.sh gemini || exit 2", "timeout": 90000 }
+        ]
+      }
+    ]
+  }
+}

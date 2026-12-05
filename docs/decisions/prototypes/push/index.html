@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/logo.svg">
+<title>Aether · test des alertes</title>
+<link rel="stylesheet" href="/ui/tokens.css">
+<link rel="stylesheet" href="/ui/components.css">
+</head>
+<body class="ae-base" style="padding:24px;max-width:480px;margin:0 auto">
+  <p class="ae-surtitre">Prototype · issue #6</p>
+  <h1 class="ae-titre" style="font-size:28px">Recevoir les alertes Aether</h1>
+  <p class="ae-discret" id="aide">Sur iPhone : Partager → « Sur l'écran d'accueil », puis ouvrez Aether depuis l'icône.</p>
+  <button class="ae-bouton ae-bouton--principal ae-bouton--large" id="abonner" type="button">Recevoir les alertes</button>
+  <p id="etat" class="ae-discret" style="margin-top:16px"></p>
+  <script>
+    const etat = (t) => (document.getElementById('etat').textContent = t);
+    const installee = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+      etat(installee ? 'Notifications web non disponibles sur cet appareil.' : 'Ajoutez d’abord la page à l’écran d’accueil.');
+    }
+    document.getElementById('abonner').onclick = async () => {
+      try {
+        const reg = await navigator.serviceWorker.register('/sw.js');
+        if ((await Notification.requestPermission()) !== 'granted') return etat('Autorisation refusée.');
+        const { cle } = await (await fetch('/cle')).json();
+        const abonnement = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: cle });
+        await fetch('/abonner', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(abonnement) });
+        etat('Abonné. Lancez « node serveur.mjs --envoyer » sur l’ordinateur pour recevoir une alerte de test.');
+      } catch (e) { etat('Échec : ' + e.message); }
+    };
+  </script>
+</body>
+</html>
