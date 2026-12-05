@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import logo from '../../ui/logo.svg';
+import { visiblePages, type Page } from './access.ts';
 import { api, type Inscription } from './api.ts';
 import { HomePage } from './HomePage.tsx';
+import { EquipePage } from './EquipePage.tsx';
 import { closeSession, forgetSessionOnDevice, isAuthError, PENDING_SIGNUP_KEY, readPendingSignup, savePendingSignup, STORAGE_KEY, type PendingSignup } from './session.ts';
 import type { Moi, Session } from './types.ts';
 
 type View = 'chargement' | 'connexion' | 'inscription' | 'verification' | 'attente' | 'bienvenue' | 'app' | 'mot-de-passe' | 'session-indisponible';
-type Page = 'accueil' | 'historique' | 'equipe' | 'reglages';
 type Account = Moi & { token: string };
 
 function errorText(error: unknown): string {
@@ -205,11 +206,10 @@ function AppShell({ account, onLogout, onForget }: { account: Account; onLogout:
   const [logoutError, setLogoutError] = useState('');
   const organisation = account.organisations.find((item) => item.id === organisationId) ?? account.organisations[0];
   const isProvider = account.personne.role === 'prestataire';
-  const pages: { id: Page; label: string }[] = isProvider ? [
-    { id: 'accueil', label: 'Accueil' }, { id: 'historique', label: 'Historique' },
-  ] : [
-    { id: 'accueil', label: 'Accueil' }, { id: 'historique', label: 'Historique' }, { id: 'equipe', label: 'Équipe' }, { id: 'reglages', label: 'Réglages' },
-  ];
+  const isEmployee = account.personne.role === 'salarie';
+  const allowedPages = visiblePages(account.personne.role);
+  const labels: Record<Page, string> = { accueil: 'Accueil', historique: 'Historique', equipe: 'Équipe', reglages: 'Réglages' };
+  const pages = allowedPages.map((id) => ({ id, label: labels[id] }));
   const titles: Record<Page, string> = { accueil: 'Votre entreprise en un regard', historique: 'Historique', equipe: 'Équipe', reglages: 'Réglages' };
 
   async function requestLogout() {
@@ -230,7 +230,7 @@ function AppShell({ account, onLogout, onForget }: { account: Account; onLogout:
       <Brand inverse />
       <div className="app-sidebar__org">{organisationPicker ?? <><span>Entreprise</span><strong>{organisation?.nom ?? 'Votre entreprise'}</strong></>}</div>
       <nav className="app-nav" aria-label="Navigation principale">{pages.map((item) => <button key={item.id} type="button" className={page === item.id ? 'app-nav__item app-nav__item--active' : 'app-nav__item'} aria-current={page === item.id ? 'page' : undefined} onClick={() => setPage(item.id)}>{item.label}</button>)}</nav>
-      <div className="app-sidebar__bottom"><span>{account.personne.nom}</span><small>{isProvider ? 'Espace prestataire' : 'Espace dirigeant'}</small><button type="button" disabled={logoutBusy} onClick={() => { void requestLogout(); }}>{logoutBusy ? 'Déconnexion…' : 'Se déconnecter'}</button></div>
+      <div className="app-sidebar__bottom"><span>{account.personne.nom}</span><small>{isEmployee ? 'Espace salarié' : isProvider ? 'Espace prestataire' : 'Espace dirigeant'}</small><button type="button" disabled={logoutBusy} onClick={() => { void requestLogout(); }}>{logoutBusy ? 'Déconnexion…' : 'Se déconnecter'}</button></div>
     </aside>
     <div className="app-main">
       <header className="app-mobile-header"><Brand /><span>{organisation?.nom}</span><button type="button" disabled={logoutBusy} onClick={() => { void requestLogout(); }}>{logoutBusy ? 'En cours…' : 'Déconnexion'}</button></header>
@@ -238,12 +238,13 @@ function AppShell({ account, onLogout, onForget }: { account: Account; onLogout:
       <main className="app-content">
         {logoutError && <p className="form-message form-message--error" role="alert">La déconnexion n'a pas été confirmée. Votre session reste ouverte sur cet appareil. {logoutError} <button type="button" className="ae-lien" onClick={() => { void requestLogout(); }}>Réessayer</button> ou <button type="button" className="ae-lien" onClick={onForget}>Quitter cet appareil</button>. En quittant, l'accès local sera effacé, mais la session en ligne peut rester active.</p>}
         <div className="app-mobile-picker">{organisationPicker}</div>
-        {page !== 'accueil' && <div className="app-content__heading"><div><span className="ae-surtitre">{isProvider ? 'Vue prestataire' : 'Votre console'}</span><h1 className="ae-titre">{titles[page]}</h1></div><span className="app-user">{account.personne.nom}</span></div>}
+        {isEmployee && <section className="ae-carte employee-space"><span className="ae-surtitre">Espace salarié</span><h1 className="ae-titre">Votre ordinateur est accompagné</h1><p>Le suivi de votre entreprise est réservé à votre responsable et à son prestataire informatique. Vous pouvez vous déconnecter depuis cette page.</p></section>}
+        {!isEmployee && allowedPages.includes(page) && page !== 'accueil' && <div className="app-content__heading"><div><span className="ae-surtitre">{isProvider ? 'Vue prestataire' : 'Votre console'}</span><h1 className="ae-titre">{titles[page]}</h1></div><span className="app-user">{account.personne.nom}</span></div>}
         {isProvider && <p className="provider-note">Vous voyez uniquement les informations nécessaires au suivi de cette entreprise.</p>}
-        {page === 'accueil' && organisation && <HomePage key={organisation.id} token={account.token} organisationId={organisation.id} isProvider={isProvider} />}
-        {page === 'historique' && <section className="ae-carte placeholder"><h2 className="ae-titre">Les actions de vos assistants d'IA</h2><p>Retrouvez ici les actions vérifiées et les décisions prises.</p></section>}
-        {page === 'equipe' && !isProvider && <section className="ae-carte placeholder"><h2 className="ae-titre">Votre équipe</h2><p>Suivez bientôt l'installation d'Aether et l'information des salariés.</p></section>}
-        {page === 'reglages' && !isProvider && <section className="ae-carte placeholder"><h2 className="ae-titre">Vos préférences</h2><p>Choisissez bientôt qui reçoit les demandes et à quel moment.</p></section>}
+        {page === 'accueil' && allowedPages.includes('accueil') && organisation && <HomePage key={organisation.id} token={account.token} organisationId={organisation.id} isProvider={isProvider} />}
+        {page === 'historique' && allowedPages.includes('historique') && <section className="ae-carte placeholder"><h2 className="ae-titre">Les actions de vos assistants d'IA</h2><p>Retrouvez ici les actions vérifiées et les décisions prises.</p></section>}
+        {page === 'equipe' && allowedPages.includes('equipe') && organisation && <EquipePage key={organisation.id} token={account.token} organisation={organisation} dirigeant={account.personne} />}
+        {page === 'reglages' && allowedPages.includes('reglages') && <section className="ae-carte placeholder"><h2 className="ae-titre">Vos préférences</h2><p>Choisissez bientôt qui reçoit les demandes et à quel moment.</p></section>}
       </main>
     </div>
   </div>;

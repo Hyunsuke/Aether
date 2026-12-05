@@ -112,3 +112,41 @@ test('accueil, correction, validation et coupure utilisent les routes du service
   assert.equal((await api.disjoncteur(token, organisationId, false)).disjoncteur_ouvert, false);
   await assert.rejects(api.corrigerIa(token, 'ia-inconnue'), (error: unknown) => error instanceof ApiError && error.status === 404);
 });
+
+test('équipe : personnes, lectures et postes suivent les données du service', async () => {
+  const api = createApi(baseUrl);
+  const token = 'session-claire';
+  const organisationId = 'org-morel';
+  const initialPeople = await api.personnes(token, organisationId);
+  const initialEmployees = initialPeople.filter((person) => person.role === 'salarie');
+  assert.equal(initialEmployees.length, 3);
+  assert.equal(initialEmployees.filter((person) => person.note_lue_le).length, 2);
+  assert.ok(initialPeople.every((person) => !('mot_de_passe' in person)));
+
+  const email = `nouvelle-${Date.now()}@example.test`;
+  const added = await api.ajouterPersonne(token, organisationId, { nom: 'Nouvelle Salariée', email, role: 'salarie' });
+  assert.equal(added.email, email);
+  assert.equal(added.note_lue_le, null, "l'ajout ne doit pas simuler une lecture");
+  assert.equal('mot_de_passe' in added, false);
+  const afterAdd = await api.personnes(token, organisationId);
+  assert.equal(afterAdd.filter((person) => person.role === 'salarie').length, 4);
+  assert.equal(afterAdd.find((person) => person.id === added.id)?.note_lue_le, null);
+
+  const employeeConfirmation = await fetch(`${baseUrl}/v1/personnes/${encodeURIComponent(added.id)}/note-lue?code=demo`, { method: 'POST' });
+  assert.equal(employeeConfirmation.status, 204);
+  assert.ok((await api.personnes(token, organisationId)).find((person) => person.id === added.id)?.note_lue_le);
+
+  const before = await api.accueil(token, organisationId);
+  const link = await api.lienInstallation(token, organisationId);
+  assert.ok(link.code_installation);
+  assert.ok(link.expire_le);
+  const enrolment = await fetch(`${baseUrl}/v1/postes/enrolement`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ code_installation: link.code_installation, nom: 'Mac de la nouvelle salariée', systeme: 'macOS 15.7' }),
+  });
+  assert.equal(enrolment.status, 201);
+  const postes = await api.postes(token, organisationId);
+  assert.ok(postes.some((poste) => poste.nom === 'Mac de la nouvelle salariée'));
+  assert.ok(postes.every((poste) => !('jeton' in poste) && !('mot_de_passe' in (poste.personne ?? {}))));
+  assert.equal((await api.accueil(token, organisationId)).postes.proteges, before.postes.proteges + 1);
+});
