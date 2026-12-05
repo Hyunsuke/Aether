@@ -1,0 +1,291 @@
+# CI d'Aether : tout ce qui est testable est testé, à chaque PR et à chaque push sur main et maquetteTest.
+#
+# Chaque partie ne tourne que si ses fichiers (ou ce dont elle dépend) ont changé.
+# Le job « CI OK » à la fin résume tout : c'est lui qu'il faut rendre obligatoire dans les règles de branche.
+#
+#   pre-commit   mêmes vérifications que le hook local, sur les fichiers modifiés
+#   secrets      gitleaks sur les commits de la PR
+#   backend      tests (règles, notifications, décisions) + vérification des types
+#   mock         le serveur factice démarre et répond
+#   server       tests du serveur du MVP
+#   console      tests + build (tsc + vite)
+#   phone        tests de bout en bout contre le serveur factice + build
+#   mac          compilation Swift, essais sans écran, Aether.app en artefact
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, maquetteTest]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Un nouveau push sur la même PR annule la CI précédente.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: "24"
+
+jobs:
+  changes:
+    name: Fichiers modifiés
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      backend: ${{ steps.filtre.outputs.backend }}
+      mock: ${{ steps.filtre.outputs.mock }}
+      server: ${{ steps.filtre.outputs.server }}
+      console: ${{ steps.filtre.outputs.console }}
+      phone: ${{ steps.filtre.outputs.phone }}
+      mac: ${{ steps.filtre.outputs.mac }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dorny/paths-filter@v4
+        id: filtre
+        with:
+          # Un changement de la CI elle-même relance tout.
+          filters: |
+            ci: &ci
+              - '.github/workflows/ci.yml'
+              - '.github/ci/**'
+            backend:
+              - *ci
+              - 'backend/**'
+            mock:
+              - *ci
+              - 'mock/**'
+            server:
+              - *ci
+              - 'server/**'
+            console:
+              - *ci
+              - 'console/**'
+              - 'ui/**'
+            phone:
+              - *ci
+              - 'phone/**'
+              - 'ui/**'
+              - 'mock/**'
+            mac:
+              - *ci
+              - 'mac/**'
+              - 'scripts/build-mac.sh'
+
+  pre-commit:
+    name: pre-commit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Installer pre-commit
+        run: pip install pre-commit==4.3.0
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-${{ runner.os }}-${{ hashFiles('.pre-commit-config.yaml') }}
+      - name: Vérifier les fichiers modifiés
+        env:
+          # Ces hooks n'ont de sens qu'en local : commit direct sur une branche protégée, fichiers
+          # en attente (la CI vérifie les secrets dans son propre job), et ceux qui demandent npm/swift.
+          SKIP: no-commit-to-branch,gitleaks,backend-tests,backend-types,phone-types,console-types,server-tests,swift-build
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            BASE="$(git rev-parse HEAD~1)"
+          fi
+          pre-commit run --show-diff-on-failure --color=always --from-ref "$BASE" --to-ref HEAD
+
+  secrets:
+    name: Secrets (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Chercher des secrets dans les nouveaux commits
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            RANGE="HEAD~1..HEAD"
+          else
+            RANGE="$BASE..HEAD"
+          fi
+          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1 \
+            git /repo --log-opts="$RANGE" --redact --verbose --no-banner
+
+  backend:
+    name: Backend (règles, notifications, décisions)
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: .github/ci/package-lock.json
+      - name: Tests
+        run: node --test backend/src/*/*.test.ts
+      - name: Vérification des types
+        run: |
+          npm ci --prefix .github/ci
+          npx --prefix .github/ci tsc -p .github/ci/tsconfig.backend.json
+
+  mock:
+    name: Serveur factice
+    needs: changes
+    if: needs.changes.outputs.mock == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Démarre et répond
+        run: |
+          MOCK_PORT=4800 node mock/server.mjs > mock.log 2>&1 &
+          for _ in $(seq 1 50); do curl -fsS http://localhost:4800/v1/regles > /dev/null && break; sleep 0.2; done
+          # shellcheck disable=SC2016 # le JavaScript entre apostrophes n'est pas du shell
+          curl -fsS http://localhost:4800/v1/regles | node -e 'const r = JSON.parse(require("fs").readFileSync(0, "utf8")); if (!Array.isArray(r) || r.length === 0) process.exit(1); console.log(`${r.length} règles`)'
+          curl -fsS -o /dev/null -w '%{http_code}\n' -H 'authorization: Bearer session-claire' http://localhost:4800/v1/moi  # gitleaks:allow (jeton fictif du serveur factice)
+      - name: Journal du serveur
+        if: failure()
+        run: cat mock.log
+
+  server:
+    name: Serveur du MVP
+    needs: changes
+    if: needs.changes.outputs.server == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Tests
+        working-directory: server
+        run: npm test
+
+  console:
+    name: Console
+    needs: changes
+    if: needs.changes.outputs.console == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: console
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: console/package-lock.json
+      - run: npm ci
+      - name: Tests
+        run: npm test
+      - name: Build (types + vite)
+        run: npm run build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: console-dist
+          path: console/dist
+          retention-days: 7
+
+  phone:
+    name: Page téléphone
+    needs: changes
+    if: needs.changes.outputs.phone == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: phone
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: phone/package-lock.json
+      - run: npm ci
+      - name: Tests de bout en bout (contre le serveur factice)
+        run: npm test
+      - name: Build (types + vite)
+        run: npm run build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: phone-dist
+          path: phone/dist
+          retention-days: 7
+
+  mac:
+    name: App Mac et hook
+    needs: changes
+    if: needs.changes.outputs.mac == 'true'
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: mac/.build
+          key: swiftpm-${{ runner.os }}-${{ hashFiles('mac/Package.swift', 'mac/Package.resolved') }}-${{ hashFiles('mac/Sources/**') }}
+          restore-keys: swiftpm-${{ runner.os }}-${{ hashFiles('mac/Package.swift', 'mac/Package.resolved') }}-
+      - name: Version de Swift
+        run: swift --version
+      - name: Compilation (release) et Aether.app
+        run: scripts/build-mac.sh
+      - name: Le hook refuse tout quand Aether n'est pas configuré
+        run: |
+          export AETHER_HOME="$RUNNER_TEMP/vide"
+          mkdir -p "$AETHER_HOME"
+          SORTIE="$(echo '{"tool_name":"Bash","tool_input":{"command":"ls"}}' | "$HOME/.aether/bin/aether-hook")"
+          echo "$SORTIE"
+          echo "$SORTIE" | grep -q '"permissionDecision":"deny"'
+      - name: L'inventaire tourne sans écran
+        run: |
+          export AETHER_HOME="$RUNNER_TEMP/vide"
+          build/Aether.app/Contents/MacOS/AetherBar --scan > scan.json
+          node -e 'const s = JSON.parse(require("fs").readFileSync("scan.json", "utf8")); for (const k of ["host", "flows"]) if (!(k in s)) { console.error("champ manquant : " + k); process.exit(1); } console.log("inventaire OK")'
+      - name: Archiver Aether.app
+        run: ditto -c -k --keepParent build/Aether.app Aether.app.zip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Aether-mac-${{ github.sha }}
+          path: Aether.app.zip
+          retention-days: 7
+
+  ci-ok:
+    name: CI OK
+    if: always()
+    needs: [changes, pre-commit, secrets, backend, mock, server, console, phone, mac]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Résumé
+        env:
+          RESULTATS: ${{ toJSON(needs) }}
+        run: |
+          # shellcheck disable=SC2016 # le JavaScript entre apostrophes n'est pas du shell
+          echo "$RESULTATS" | node -e '
+            const needs = JSON.parse(require("fs").readFileSync(0, "utf8"));
+            let ko = 0;
+            for (const [job, { result }] of Object.entries(needs)) {
+              const ok = result === "success" || result === "skipped";
+              if (!ok) ko++;
+              console.log(`${ok ? "✓" : "✗"} ${job} : ${result}`);
+            }
+            process.exit(ko ? 1 : 0);'

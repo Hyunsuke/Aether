@@ -1,0 +1,9 @@
+{
+  "name": "@aether/ci",
+  "private": true,
+  "description": "Outils de la CI pour les dossiers sans package.json (vérification des types du backend).",
+  "devDependencies": {
+    "@types/node": "24.3.0",
+    "typescript": "5.9.3"
+  }
+}
