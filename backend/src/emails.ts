@@ -72,6 +72,14 @@ export function invitationSalarie(p: { a: string; prenom: string; dirigeant: str
   };
 }
 
+// A provider already registered is given access to one more client organisation.
+export const accesPrestataire = (a: string, dirigeant: string, organisation: string, lien: string): Email => ({
+  a,
+  sujet: `${organisation} vous donne accès à Aether`,
+  lien,
+  texte: `Bonjour,\n\n${dirigeant} vous a ajouté comme prestataire de ${organisation} dans Aether. Vous recevrez ses demandes d'accord et verrez ses ordinateurs dans votre console.`,
+});
+
 // Monday report: Victor's template (reports/) builds the HTML, this only sends it.
 export const rapport = (a: string, semaine: string, html: string, lien?: string): Email => ({
   a,

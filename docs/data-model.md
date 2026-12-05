@@ -138,6 +138,7 @@ Ce qu'un agent a tenté. Créée par l'API de vérification (`POST /v1/actions`)
 | `raison` | texte ou null | Phrase affichée à l'agent et au dirigeant |
 | `etat` | enum | `autorisee`, `refusee`, `en_attente`, `expiree` |
 | `cree_le` | date | |
+| `archivee_le` | date ou null | Le poste a changé d'utilisateur : l'action reste, hors du journal par défaut |
 
 ### Décision
 

@@ -107,7 +107,7 @@ export function actionsRoutes(app: FastifyInstance) {
 
   // ---------------------------------------------------------------- history
 
-  app.get<{ Querystring: { organisation_id: string; filtre?: string; poste_id?: string; apres?: string } }>(
+  app.get<{ Querystring: { organisation_id: string; filtre?: string; poste_id?: string; apres?: string; archives?: boolean } }>(
     '/v1/actions',
     {
       schema: {
@@ -119,6 +119,8 @@ export function actionsRoutes(app: FastifyInstance) {
             filtre: { enum: ['tout', 'retenues', 'bloquees', 'autorisees'] },
             poste_id: uuid,
             apres: uuid,
+            // History of a workstation's previous user, archived when it changed hands.
+            archives: { type: 'boolean', default: false },
           },
         },
       },
@@ -133,14 +135,15 @@ export function actionsRoutes(app: FastifyInstance) {
       };
       const { rows } = await db.query(
         `SELECT a.id, json_build_object('id', po.id, 'nom', po.nom) AS poste, a.agent, a.type, a.resume, a.destination,
-                a.regle_cle AS regle, a.verdict, a.etat, a.cree_le, d.id AS decision_id
+                a.regle_cle AS regle, a.verdict, a.etat, a.cree_le, a.archivee_le IS NOT NULL AS archivee, d.id AS decision_id
          FROM actions a JOIN postes po ON po.id = a.poste_id LEFT JOIN decisions d ON d.action_id = a.id
          WHERE po.organisation_id = $1
            AND ($2::uuid IS NULL OR a.poste_id = $2)
+           AND ($4 OR a.archivee_le IS NULL)
            AND ($3::uuid IS NULL OR (a.cree_le, a.id) < (SELECT cree_le, id FROM actions WHERE id = $3))
            ${filtres[q.filtre ?? ''] ? `AND ${filtres[q.filtre!]}` : ''}
          ORDER BY a.cree_le DESC, a.id DESC LIMIT ${PAGE + 1}`,
-        [q.organisation_id, q.poste_id ?? null, q.apres ?? null],
+        [q.organisation_id, q.poste_id ?? null, q.apres ?? null, q.archives ?? false],
       );
       const page = rows.slice(0, PAGE);
       const decisions = await versApi(

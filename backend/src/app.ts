@@ -1,10 +1,10 @@
 import Fastify from 'fastify';
 import cors from '@fastify/cors';
-import { authenticate, canAccess, orgQuery, PERSONNE_COLS } from './auth.ts';
+import { authenticate, canAccess, orgQuery, PERSONNE_COLS, peutDecider, type Personne } from './auth.ts';
 import { actionsRoutes } from './actions.ts';
 import { creerLienInstallation, postesDe, postesRoutes } from './postes.ts';
 import { CONSOLE_URL } from './services.ts';
-import { envoyerEmail, invitationSalarie } from './emails.ts';
+import { accesPrestataire, envoyerEmail, invitationSalarie } from './emails.ts';
 import { comptesRoutes } from './comptes.ts';
 import { db } from './db.ts';
 
@@ -85,6 +85,19 @@ export function buildApp() {
     return rows;
   });
 
+  // Employees get the install link and the information note. Returns whether the email left.
+  async function inviterSalarie(personneId: string, par: Personne) {
+    const p = (await db.query('SELECT p.id, p.organisation_id, p.nom, p.email, p.note_code, o.nom AS organisation FROM personnes p JOIN organisations o ON o.id = p.organisation_id WHERE p.id = $1', [personneId])).rows[0];
+    return envoyerEmail(invitationSalarie({
+      a: p.email,
+      prenom: p.nom.split(' ')[0],
+      dirigeant: par.nom,
+      organisation: p.organisation,
+      lienInstallation: (await creerLienInstallation(p.organisation_id, par.id)).url,
+      lienNote: `${CONSOLE_URL}/note?personne=${p.id}&code=${p.note_code}`,
+    }));
+  }
+
   app.post<{ Querystring: { organisation_id: string }; Body: { nom: string; email: string; role: string } }>(
     '/v1/personnes',
     {
@@ -102,30 +115,44 @@ export function buildApp() {
       },
     },
     async (req, reply) => {
-      if (!(await canAccess(req.personne!, req.query.organisation_id))) return reply.code(403).send({ erreur: 'Organisation non accessible' });
+      const orgId = req.query.organisation_id;
+      if (!(await peutDecider(req.personne!, orgId))) return reply.code(403).send({ erreur: 'Seuls le dirigeant ou le prestataire peuvent ajouter quelqu’un.' });
+      // A provider already registered elsewhere is linked through acces, not duplicated (Romain, #23).
+      if (req.body.role === 'prestataire') {
+        const existant = (await db.query(`SELECT ${PERSONNE_COLS} FROM personnes p WHERE lower(p.email) = lower($1) AND p.role = 'prestataire'`, [req.body.email])).rows[0];
+        if (existant && existant.organisation_id !== orgId) {
+          await db.query('INSERT INTO acces (personne_id, organisation_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [existant.id, orgId]);
+          const org = (await db.query('SELECT nom FROM organisations WHERE id = $1', [orgId])).rows[0];
+          const invitation_envoyee = await envoyerEmail(accesPrestataire(existant.email, req.personne!.nom, org.nom, CONSOLE_URL));
+          return reply.code(201).send({ ...existant, invitation_envoyee });
+        }
+      }
       try {
         const { rows } = await db.query(
-          `INSERT INTO personnes AS p (organisation_id, nom, email, role) VALUES ($1, $2, $3, $4) RETURNING ${PERSONNE_COLS}, p.note_code`,
-          [req.query.organisation_id, req.body.nom, req.body.email, req.body.role],
+          `INSERT INTO personnes AS p (organisation_id, nom, email, role) VALUES ($1, $2, $3, $4) RETURNING ${PERSONNE_COLS}`,
+          [orgId, req.body.nom, req.body.email, req.body.role],
         );
-        const { note_code, ...personne } = rows[0];
-        // Employees get the install link and the information note; a failed email does not undo the addition.
-        if (personne.role === 'salarie') {
-          const org = (await db.query('SELECT nom FROM organisations WHERE id = $1', [personne.organisation_id])).rows[0];
-          await envoyerEmail(invitationSalarie({
-            a: personne.email,
-            prenom: personne.nom.split(' ')[0],
-            dirigeant: req.personne!.nom,
-            organisation: org.nom,
-            lienInstallation: (await creerLienInstallation(personne.organisation_id, req.personne!.id)).url,
-            lienNote: `${CONSOLE_URL}/note?personne=${personne.id}&code=${note_code}`,
-          }));
-        }
-        return reply.code(201).send(personne);
+        const personne = rows[0];
+        // A failed email does not undo the addition: the console shows invitation_envoyee and offers « Renvoyer ».
+        const invitation_envoyee = personne.role === 'salarie' ? await inviterSalarie(personne.id, req.personne!) : false;
+        return reply.code(201).send({ ...personne, invitation_envoyee });
       } catch (e) {
         if ((e as { code?: string }).code === '23505') return reply.code(409).send({ erreur: 'Email déjà utilisé' });
         throw e;
       }
+    },
+  );
+
+  // « Renvoyer le lien » / « Renvoyer la note » for an employee already in the team: a fresh install link, same note code.
+  app.post<{ Params: { personne_id: string } }>(
+    '/v1/personnes/:personne_id/renvoyer',
+    { schema: { params: { type: 'object', properties: { personne_id: { type: 'string', format: 'uuid' } } } } },
+    async (req, reply) => {
+      const p = (await db.query('SELECT organisation_id, role FROM personnes WHERE id = $1', [req.params.personne_id])).rows[0];
+      if (!p || !(await canAccess(req.personne!, p.organisation_id))) return reply.code(404).send({ erreur: 'Personne inconnue' });
+      if (!(await peutDecider(req.personne!, p.organisation_id))) return reply.code(403).send({ erreur: 'Seuls le dirigeant ou le prestataire peuvent le faire.' });
+      if (p.role !== 'salarie') return reply.code(409).send({ erreur: 'Seuls les salariés reçoivent la note et le lien d’installation.' });
+      return { invitation_envoyee: await inviterSalarie(req.params.personne_id, req.personne!) };
     },
   );
 

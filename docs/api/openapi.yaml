@@ -204,6 +204,9 @@ paths:
     post:
       tags: [Organisation]
       summary: Ajouter une personne (envoie le lien d'installation et la note d'information)
+      description: |
+        Réservé au dirigeant ou au prestataire autorisé. Un prestataire déjà inscrit (même email) n'est pas
+        dupliqué : il reçoit l'accès à cette organisation. `invitation_envoyee` dit si l'email est parti.
       parameters: [ { $ref: '#/components/parameters/OrganisationId' } ]
       requestBody:
         required: true
@@ -218,8 +221,23 @@ paths:
                 role: { $ref: '#/components/schemas/Role' }
       responses:
         '201':
-          description: Créée
-          content: { application/json: { schema: { $ref: '#/components/schemas/Personne' } } }
+          description: Créée (ou accès donné à un prestataire existant)
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Personne'
+                  - { type: object, properties: { invitation_envoyee: { type: boolean } } }
+  /v1/personnes/{personne_id}/renvoyer:
+    post:
+      tags: [Organisation]
+      summary: Renvoyer la note d'information et un nouveau lien d'installation à un salarié déjà présent
+      parameters: [ { name: personne_id, in: path, required: true, schema: { type: string } } ]
+      responses:
+        '200':
+          description: Envoi tenté
+          content: { application/json: { schema: { type: object, properties: { invitation_envoyee: { type: boolean } } } } }
+        '409': { description: Cette personne n'est pas salariée }
   /v1/personnes/{personne_id}/note-lue:
     post:
       tags: [Organisation]
@@ -318,6 +336,25 @@ paths:
           content: { application/json: { schema: { $ref: '#/components/schemas/Commande' } } }
 
   # ------------------------------------------------------------------ Côté poste
+  /v1/postes/{poste_id}/commandes/{commande_id}:
+    get:
+      tags: [Postes]
+      summary: État d'une commande (appliquée par le Mac ou non)
+      parameters:
+        - $ref: '#/components/parameters/PosteId'
+        - { name: commande_id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Commande'
+                  - type: object
+                    properties:
+                      resultat: { type: string, nullable: true }
+                      appliquee_le: { type: string, format: date-time, nullable: true }
   /v1/evenements:
     post:
       tags: [Côté poste]
@@ -390,6 +427,7 @@ paths:
         - { name: filtre, in: query, schema: { enum: [tout, retenues, bloquees, autorisees] } }
         - { name: poste_id, in: query, schema: { type: string } }
         - { name: apres, in: query, description: Curseur de pagination, schema: { type: string } }
+        - { name: archives, in: query, description: Historique archivé au changement d'utilisateur d'un poste, schema: { type: boolean, default: false } }
       responses:
         '200':
           description: OK
@@ -738,6 +776,7 @@ components:
         verdict: { $ref: '#/components/schemas/Statut' }
         etat: { enum: [autorisee, refusee, en_attente, expiree] }
         decision: { $ref: '#/components/schemas/Decision' }
+        archivee: { type: boolean, description: Action d'un utilisateur précédent du poste }
         cree_le: { type: string, format: date-time }
 
     Decision:

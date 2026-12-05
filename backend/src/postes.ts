@@ -1,7 +1,7 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
-import { canAccess, orgQuery, sha256, type Personne } from './auth.ts';
+import { canAccess, orgQuery, peutDecider, sha256, type Personne } from './auth.ts';
 import { db } from './db.ts';
 import type { EvenementPoste, PosteSuivi } from './decisions/cas-limites.ts';
 import { cas, CONSOLE_URL } from './services.ts';
@@ -117,11 +117,12 @@ export function postesRoutes(app: FastifyInstance) {
 
   const posteParams = { type: 'object', properties: { poste_id: { type: 'string', format: 'uuid' } } } as const;
 
-  // Organisation of a workstation the session may act on, or null.
+  // Organisation of a workstation the session may see, or null.
   async function posteAccessible(personne: Personne, posteId: string) {
     const { rows } = await db.query('SELECT organisation_id FROM postes WHERE id = $1', [posteId]);
     return rows[0] && (await canAccess(personne, rows[0].organisation_id)) ? (rows[0].organisation_id as string) : null;
   }
+  const seulDecideur = { erreur: 'Seuls le dirigeant ou le prestataire peuvent le faire.' };
 
   app.patch<{ Params: { poste_id: string }; Body: { en_conge_jusquau?: string | null; personne_id?: string; retirer?: boolean } }>(
     '/v1/postes/:poste_id',
@@ -142,11 +143,14 @@ export function postesRoutes(app: FastifyInstance) {
       const id = req.params.poste_id;
       const orgId = await posteAccessible(req.personne!, id);
       if (!orgId) return reply.code(404).send({ erreur: 'Poste inconnu' });
+      if (!(await peutDecider(req.personne!, orgId))) return reply.code(403).send(seulDecideur);
       const b = req.body;
       if (b.personne_id) {
         const ok = await db.query('SELECT 1 FROM personnes WHERE id = $1 AND organisation_id = $2', [b.personne_id, orgId]);
         if (!ok.rowCount) return reply.code(400).send({ erreur: 'Cette personne ne fait pas partie de l’organisation' });
-        await db.query('UPDATE postes SET personne_id = $2 WHERE id = $1', [id, b.personne_id]);
+        // New user: the previous user's history is archived, not shown as theirs (kept with archives=true).
+        const change = await db.query('UPDATE postes SET personne_id = $2 WHERE id = $1 AND personne_id IS DISTINCT FROM $2', [id, b.personne_id]);
+        if (change.rowCount) await db.query('UPDATE actions SET archivee_le = now() WHERE poste_id = $1 AND archivee_le IS NULL', [id]);
       }
       // Henri's service checks the person may decide and pauses or resumes the alerts.
       if ('en_conge_jusquau' in b) await cas.mettreEnConge(id, req.personne!.id, b.en_conge_jusquau ?? null);
@@ -169,12 +173,28 @@ export function postesRoutes(app: FastifyInstance) {
       },
     },
     async (req, reply) => {
-      if (!(await posteAccessible(req.personne!, req.params.poste_id))) return reply.code(404).send({ erreur: 'Poste inconnu' });
+      const orgId = await posteAccessible(req.personne!, req.params.poste_id);
+      if (!orgId) return reply.code(404).send({ erreur: 'Poste inconnu' });
+      if (!(await peutDecider(req.personne!, orgId))) return reply.code(403).send(seulDecideur);
       const { rows } = await db.query(
         `INSERT INTO commandes (poste_id, type, parametres, creee_par) VALUES ($1, $2, $3, $4) RETURNING ${COMMANDE_COLS}`,
         [req.params.poste_id, req.body.type, req.body.parametres ?? {}, req.personne!.id],
       );
       return reply.code(201).send(rows[0]);
+    },
+  );
+
+  // Has the Mac applied it yet? The console polls this after « Corriger » or « La retirer ».
+  app.get<{ Params: { poste_id: string; commande_id: string } }>(
+    '/v1/postes/:poste_id/commandes/:commande_id',
+    { schema: { params: { type: 'object', properties: { poste_id: { type: 'string', format: 'uuid' }, commande_id: { type: 'string', format: 'uuid' } } } } },
+    async (req, reply) => {
+      if (!(await posteAccessible(req.personne!, req.params.poste_id))) return reply.code(404).send({ erreur: 'Poste inconnu' });
+      const { rows } = await db.query(
+        `SELECT ${COMMANDE_COLS}, resultat, appliquee_le FROM commandes WHERE id = $1 AND poste_id = $2`,
+        [req.params.commande_id, req.params.poste_id],
+      );
+      return rows[0] ?? reply.code(404).send({ erreur: 'Commande inconnue' });
     },
   );
 
