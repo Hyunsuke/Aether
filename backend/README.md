@@ -23,6 +23,11 @@ Variables : `DATABASE_URL` (défaut : la base docker locale), `PORT` (défaut 49
 | Route | Accès |
 |---|---|
 | `GET /health` | Public (sonde de Render) |
+| `POST /v1/auth/inscription` | Public : crée l'organisation et son dirigeant (mot de passe de 12 caractères ou plus), envoie le code à 6 chiffres |
+| `POST /v1/auth/verification` | Public : code à 6 chiffres (15 minutes, 5 essais), ouvre la session |
+| `POST /v1/auth/connexion` | Public : session directe, ou demande « C'est moi » si la personne a un téléphone abonné |
+| `GET /v1/auth/connexion/{id}`, `POST …/confirmer` | Attente (public) et réponse du téléphone (session de la même personne) ; la session n'est remise qu'une fois |
+| `POST /v1/auth/deconnexion` | Session : la ferme |
 | `GET /v1/moi` | Session : la personne et ses organisations (la sienne, plus ses clients pour un prestataire) |
 | `GET /v1/organisation/accueil?organisation_id=` | Session, organisation accessible : IA à regarder, chiffres de la semaine, postes protégés, prestataire |
 | `GET /v1/personnes?organisation_id=` | Session, organisation accessible |
@@ -35,7 +40,7 @@ Variables : `DATABASE_URL` (défaut : la base docker locale), `PORT` (défaut 49
 | `POST /v1/evenements` | Jeton du poste : lots de 100 au plus, `id` déjà reçu ignoré ; chaque lot sert de signal de vie |
 | `GET /v1/postes/moi/commandes` | Jeton du poste : commandes en attente et état de « Tout couper » |
 
-Un prestataire ne voit une organisation cliente que si une ligne `acces` le relie à elle. Les sessions sont stockées sous forme de hash SHA-256 ; elles sont créées par la connexion (#12).
+Un prestataire ne voit une organisation cliente que si une ligne `acces` le relie à elle. Les sessions sont stockées sous forme de hash SHA-256 (30 jours). Les mots de passe sont hachés avec scrypt. Hors démo : connexion Google ou Microsoft, codes de secours, mot de passe oublié.
 
 Migrations : `migrations/NNN_nom.sql`, appliquées une seule fois, dans l'ordre, au démarrage (`npm run migrate` pour les lancer seules).
 

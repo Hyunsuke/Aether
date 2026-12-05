@@ -3,6 +3,7 @@ import cors from '@fastify/cors';
 import { authenticate, canAccess, orgQuery, PERSONNE_COLS } from './auth.ts';
 import { CONSOLE_URL, creerLienInstallation, postesRoutes } from './postes.ts';
 import { envoyerEmail, invitationSalarie } from './emails.ts';
+import { comptesRoutes } from './comptes.ts';
 import { db } from './db.ts';
 
 const ROLES = ['dirigeant', 'associe', 'prestataire', 'salarie'];
@@ -149,6 +150,7 @@ export function buildApp() {
     },
   );
 
+  comptesRoutes(app);
   postesRoutes(app);
   return app;
 }
