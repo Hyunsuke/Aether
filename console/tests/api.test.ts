@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn, type ChildProcess } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer } from 'node:net';
 import { after, before, test } from 'node:test';
@@ -237,4 +238,68 @@ test('équipe : personnes, lectures et postes suivent les données du service', 
   assert.ok(postes.some((poste) => poste.nom === 'Mac de la nouvelle salariée'));
   assert.ok(postes.every((poste) => !('jeton' in poste) && !('mot_de_passe' in (poste.personne ?? {}))));
   assert.equal((await api.accueil(token, organisationId)).postes.proteges, before.postes.proteges + 1);
+});
+
+test('réglages : catalogue, destinataires et choix sont enregistrés puis relus', async () => {
+  const api = createApi(baseUrl);
+  const original = await api.reglages('session-claire', 'org-morel');
+  const rules = await api.regles();
+  assert.ok(rules.some((rule) => rule.cle === 'envoi_externe' && rule.reglable));
+  assert.ok(rules.some((rule) => rule.cle === 'secrets' && !rule.reglable));
+
+  const associate = await api.ajouterPersonne('session-claire', 'org-morel', {
+    nom: 'Associé Test', email: `associe-${randomUUID()}@example.test`, role: 'associe',
+  });
+  const next = {
+    ...original, qui_decide: 'premier' as const, delai_minutes: 30 as const,
+    sans_reponse: 'laisser_passer' as const, heures_calmes: null,
+    toujours_bloque: ['envoi_externe'], destinataires_rapport: ['p-claire', associate.id],
+  };
+  assert.deepEqual(await api.sauverReglages('session-claire', 'org-morel', next), next);
+  assert.deepEqual(await api.reglages('session-claire', 'org-morel'), next);
+  assert.ok((await api.personnes('session-claire', 'org-morel')).some((person) => person.id === associate.id));
+});
+
+test('postes : changer utilisateur, congé, arrêt et retrait suivent les réponses du mock', async () => {
+  const api = createApi(baseUrl);
+  const token = 'session-claire';
+  const organisationId = 'org-morel';
+  const added = await api.ajouterPersonne(token, organisationId, {
+    nom: 'Employé Test', email: `poste-${randomUUID()}@example.test`, role: 'salarie',
+  });
+  const link = await api.lienInstallation(token, organisationId);
+  assert.ok(link.code_installation && link.url && link.expire_le);
+  const enrollment = await fetch(`${baseUrl}/v1/postes/enrolement`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ code_installation: link.code_installation, nom: `Mac test ${randomUUID()}`, systeme: 'macOS 15.7' }),
+  });
+  assert.equal(enrollment.status, 201);
+  const created = await enrollment.json() as { poste_id: string; jeton: string };
+  const before = (await api.postes(token, organisationId)).find((poste) => poste.id === created.poste_id);
+  assert.ok(before);
+  assert.equal(before.personne, null);
+  assert.equal('jeton' in before, false);
+
+  const assigned = await api.modifierPoste(token, created.poste_id, { personne_id: added.id });
+  assert.equal(assigned.personne?.id, added.id);
+  assert.equal('mot_de_passe' in (assigned.personne ?? {}), false);
+  const until = new Date(Date.now() + 2 * 864e5).toISOString().slice(0, 10);
+  const vacation = await api.modifierPoste(token, created.poste_id, { en_conge_jusquau: until });
+  assert.equal(vacation.etat, 'en_conge');
+  assert.equal(vacation.en_conge_jusquau, until);
+  const resumed = await api.modifierPoste(token, created.poste_id, { en_conge_jusquau: null });
+  assert.equal(resumed.etat, 'actif');
+  assert.equal(resumed.dernier_signal_le, before.dernier_signal_le, 'le PATCH ne prouve aucun nouveau signal');
+
+  const stopped = await fetch(`${baseUrl}/v1/evenements`, {
+    method: 'POST', headers: { authorization: `Bearer ${created.jeton}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ evenements: [{ id: randomUUID(), type: 'agent.arret', donnees: { raison: 'arret_utilisateur' } }] }),
+  });
+  assert.equal(stopped.status, 200);
+  assert.equal((await api.postes(token, organisationId)).find((poste) => poste.id === created.poste_id)?.etat, 'aether_arrete');
+
+  const retired = await api.modifierPoste(token, created.poste_id, { retirer: true });
+  assert.equal(retired.etat, 'retire');
+  assert.ok((await api.personnes(token, organisationId)).some((person) => person.id === added.id), 'le retrait du Mac ne retire pas la personne');
+  await assert.rejects(api.modifierPoste(token, 'poste-inconnu', { retirer: true }), (error: unknown) => error instanceof ApiError && error.status === 404);
 });

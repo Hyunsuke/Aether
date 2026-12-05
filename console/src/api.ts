@@ -1,5 +1,5 @@
 import { actionLisible, regleLisible } from './historique-state.ts';
-import type { Accueil, Action, ActionVue, AttenteConnexion, Commande, Connexion, Decision, DecisionVue, FiltreActions, IA, LienInstallation, Moi, PageActions, PageActionsVue, Personne, Poste, Session } from './types.ts';
+import type { Accueil, Action, ActionVue, AttenteConnexion, Commande, Connexion, Decision, DecisionVue, FiltreActions, IA, LienInstallation, ModificationPoste, Moi, PageActions, PageActionsVue, Personne, Poste, Regle, Reglages, Session } from './types.ts';
 
 export const API_URL = import.meta.env?.VITE_API_URL ?? 'http://localhost:4800';
 
@@ -146,7 +146,14 @@ export function createApi(baseUrl: string) {
       const response = await request<Poste[]>(baseUrl, `/v1/postes?organisation_id=${encodeURIComponent(organisationId)}`, {}, token);
       return response.map(publicPoste);
     },
+    modifierPoste: async (token: string, posteId: string, values: ModificationPoste): Promise<Poste> => {
+      const response = await request<Poste>(baseUrl, `/v1/postes/${encodeURIComponent(posteId)}`, { method: 'PATCH', body: JSON.stringify(values) }, token);
+      return publicPoste(response);
+    },
     lienInstallation: (token: string, organisationId: string) => request<LienInstallation>(baseUrl, `/v1/postes/liens-installation?organisation_id=${encodeURIComponent(organisationId)}`, { method: 'POST' }, token),
+    reglages: (token: string, organisationId: string) => request<Reglages>(baseUrl, `/v1/reglages?organisation_id=${encodeURIComponent(organisationId)}`, {}, token),
+    sauverReglages: (token: string, organisationId: string, values: Reglages) => request<Reglages>(baseUrl, `/v1/reglages?organisation_id=${encodeURIComponent(organisationId)}`, { method: 'PUT', body: JSON.stringify(values) }, token),
+    regles: () => request<Regle[]>(baseUrl, '/v1/regles'),
     ias: (token: string, organisationId: string) => request<IA[]>(baseUrl, `/v1/ias?organisation_id=${encodeURIComponent(organisationId)}`, {}, token),
     corrigerIa: (token: string, iaId: string) => request<Commande>(baseUrl, `/v1/ias/${encodeURIComponent(iaId)}/corriger`, { method: 'POST' }, token),
     validerIa: (token: string, iaId: string) => request<IA>(baseUrl, `/v1/ias/${encodeURIComponent(iaId)}/valider`, { method: 'POST' }, token),
