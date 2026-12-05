@@ -1,0 +1,62 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { posteStatus, readSignalsAwaited, reconcileSignalsAwaited, saveSignalsAwaited, validVacationDate, withoutAwaitedSignal } from '../src/postes-state.ts';
+import type { Poste } from '../src/types.ts';
+
+function memoryStorage(): Storage {
+  const values = new Map<string, string>();
+  return {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => { values.set(key, value); },
+    removeItem: (key: string) => { values.delete(key); },
+    clear: () => { values.clear(); },
+    key: (index: number) => [...values.keys()][index] ?? null,
+    get length() { return values.size; },
+  };
+}
+
+const poste = (signal: string | null, etat: Poste['etat'] = 'actif'): Poste => ({
+  id: 'mac-1', nom: 'Mac test', personne: null, systeme: 'macOS', version_agent: '0.2',
+  dernier_signal_le: signal, etat, en_conge_jusquau: null, agents_branches: [],
+});
+
+test('un retour de congé attend un nouveau signal malgré l’état actif du serveur', () => {
+  const storage = memoryStorage();
+  const oldSignal = '2026-12-05T09:00:00.000Z';
+  const afterVacation = '2026-12-05T12:00:00.000Z';
+  saveSignalsAwaited(storage, 'org-a', { 'mac-1': afterVacation });
+  assert.deepEqual(readSignalsAwaited(storage, 'org-a'), { 'mac-1': afterVacation });
+  assert.deepEqual(readSignalsAwaited(storage, 'org-b'), {});
+
+  const stillAwaiting = reconcileSignalsAwaited(readSignalsAwaited(storage, 'org-a'), [poste(oldSignal)]);
+  assert.equal(posteStatus(poste(oldSignal), stillAwaiting['mac-1']).label, 'À regarder');
+
+  const freshSignal = '2026-12-05T12:01:00.000Z';
+  const resolved = reconcileSignalsAwaited(stillAwaiting, [poste(freshSignal)]);
+  assert.deepEqual(resolved, {});
+  assert.equal(posteStatus(poste(freshSignal), resolved['mac-1']).label, 'OK');
+});
+
+test('le statut du service prévaut, sauf après un retour de congé en attente de signal', () => {
+  assert.equal(posteStatus(poste(new Date().toISOString(), 'aether_arrete')).label, 'Aether arrêté');
+  assert.equal(posteStatus(poste(new Date().toISOString(), 'en_conge')).label, 'À regarder');
+  assert.equal(posteStatus(poste('2026-12-01T10:00:00.000Z', 'silencieux')).label, 'À regarder');
+  assert.equal(posteStatus(poste('2026-12-05T09:00:00.000Z', 'actif')).label, 'OK');
+});
+
+test('un nouveau congé ou un retrait annule le signal attendu', () => {
+  const pending = { 'mac-1': '2026-12-05T12:00:00.000Z', 'mac-2': '2026-12-05T12:00:00.000Z' };
+  const other = { ...poste('2026-12-05T09:00:00.000Z'), id: 'mac-2' };
+  const afterPatch = withoutAwaitedSignal(pending, 'mac-1');
+  assert.deepEqual(afterPatch, { 'mac-2': pending['mac-2'] });
+  assert.deepEqual(pending, { 'mac-1': pending['mac-1'], 'mac-2': pending['mac-2'] });
+  assert.deepEqual(reconcileSignalsAwaited(pending, [poste('2026-12-05T09:00:00.000Z', 'en_conge'), other]), { 'mac-2': pending['mac-2'] });
+  assert.deepEqual(reconcileSignalsAwaited(pending, [poste('2026-12-05T09:00:00.000Z', 'retire'), other]), { 'mac-2': pending['mac-2'] });
+});
+
+test('le congé impose une vraie date future', () => {
+  assert.equal(validVacationDate('2026-12-06', '2026-12-05'), true);
+  assert.equal(validVacationDate('2026-12-04', '2026-12-05'), false);
+  assert.equal(validVacationDate('2026-02-31', '2026-01-01'), false);
+  assert.equal(validVacationDate('demain', '2026-12-05'), false);
+});

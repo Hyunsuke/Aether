@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api } from './api.ts';
 import { hasEmail, withCreatedPerson } from './equipe-state.ts';
 import type { LienInstallation, Organisation, Personne, Poste } from './types.ts';
+import { posteStatus, readSignalsAwaited, reconcileSignalsAwaited } from './postes-state.ts';
 
 type Mode = 'prestataire' | 'personnes' | 'accompagne';
 type Equipe = { progression: { proteges: number; prevus: number }; prestataire: Personne | null; personnes: Personne[]; postes: Poste[] };
@@ -27,16 +28,6 @@ Ces informations sont visibles par moi${prestataire ? ` et notre prestataire inf
 Vous pouvez demander à consulter ce qui concerne votre ordinateur ou poser une question en m'écrivant. Vous pouvez également saisir la CNIL. Merci de confirmer la lecture de cette note avant l'installation d'Aether. Les informations d'installation vous seront communiquées séparément.
 
 ${dirigeant}`;
-}
-
-function posteStatut(poste: Poste): { label: string; className: string; detail: string } {
-  switch (poste.etat) {
-    case 'actif': return { label: 'OK', className: 'ae-statut--ok', detail: 'Aether est actif' };
-    case 'aether_arrete': return { label: 'Bloqué', className: 'ae-statut--bloque', detail: 'Aether est arrêté' };
-    case 'en_conge': return { label: 'OK', className: 'ae-statut--ok', detail: 'Alertes en pause pendant le congé' };
-    case 'retire': return { label: 'Bloqué', className: 'ae-statut--bloque', detail: 'Ordinateur retiré' };
-    default: return { label: 'À regarder', className: 'ae-statut--a-regarder', detail: 'Sans nouvelles récentes' };
-  }
 }
 
 export function EquipePage({ token, organisation, dirigeant }: { token: string; organisation: Organisation; dirigeant: Personne }) {
@@ -136,7 +127,9 @@ export function EquipePage({ token, organisation, dirigeant }: { token: string; 
 
   const employees = data.personnes.filter((person) => person.role === 'salarie');
   const readCount = employees.filter((person) => person.note_lue_le).length;
-  const protectedCount = data.progression.proteges;
+  const awaitingSignals = reconcileSignalsAwaited(readSignalsAwaited(localStorage, organisation.id), data.postes);
+  const protectedCount = data.postes.filter((poste) => posteStatus(poste, awaitingSignals[poste.id]).label === 'OK').length;
+  const pendingAfterVacation = data.postes.filter((poste) => awaitingSignals[poste.id] && posteStatus(poste, awaitingSignals[poste.id]).label !== 'OK').length;
   const expectedCount = data.progression.prevus;
   const progress = expectedCount > 0 ? Math.min(100, Math.round(100 * protectedCount / expectedCount)) : 0;
   const provider = data.prestataire ?? data.personnes.find((person) => person.role === 'prestataire') ?? null;
@@ -149,7 +142,7 @@ export function EquipePage({ token, organisation, dirigeant }: { token: string; 
     {feedback && <p className="home-feedback" role="status">{feedback}</p>}
     <header className="team-intro">
       <div><p className="ae-surtitre">Installer sur les ordinateurs</p><h2 className="ae-titre">Qui installe Aether sur les {expectedCount} ordinateurs ?</h2><p>Tout le monde dans l'entreprise, dirigeant compris. Un ordinateur sans Aether, c'est une IA que personne ne voit.</p></div>
-      <div className="ae-carte team-progress"><span>Ordinateurs protégés</span><strong>{protectedCount} / {expectedCount}</strong><div className="ae-progression" role="progressbar" aria-label="Ordinateurs protégés" aria-valuenow={protectedCount} aria-valuemin={0} aria-valuemax={expectedCount || 1}><span style={{ width: `${progress}%` }} /></div></div>
+      <div className="ae-carte team-progress"><span>Ordinateurs indiqués actifs</span><strong>{protectedCount} / {expectedCount}</strong><div className="ae-progression" role="progressbar" aria-label="Ordinateurs indiqués actifs" aria-valuenow={protectedCount} aria-valuemin={0} aria-valuemax={expectedCount || 1}><span style={{ width: `${progress}%` }} /></div>{pendingAfterVacation > 0 && <small>{pendingAfterVacation} retour{pendingAfterVacation > 1 ? 's' : ''} de congé attend{pendingAfterVacation > 1 ? 'ent' : ''} de nouvelles données du poste.</small>}</div>
     </header>
 
     <section className="team-section" aria-labelledby="team-install-title">
@@ -178,6 +171,6 @@ export function EquipePage({ token, organisation, dirigeant }: { token: string; 
 
     <section className="team-section" aria-labelledby="team-add-title"><div className="team-section-heading"><div><p className="ae-surtitre">L'équipe</p><h3 id="team-add-title" className="ae-titre">Ajouter une personne</h3></div></div><div className="ae-carte"><p>Ajoutez les personnes qui doivent recevoir la note et installer Aether.</p><form className="team-form" onSubmit={(event) => { void addPerson(event, 'salarie'); }}><label>Nom<input required autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} /></label><label>Adresse e-mail professionnelle<input type="email" required autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} /></label><button className="ae-bouton ae-bouton--principal" type="submit" disabled={busy}>{busy ? 'Ajout…' : 'Ajouter cette personne'}</button></form></div></section>
 
-    <section className="team-section" aria-labelledby="team-computers-title"><div className="team-section-heading"><div><p className="ae-surtitre">Installations remontées</p><h3 id="team-computers-title" className="ae-titre">Les ordinateurs de l'entreprise</h3></div><button className="ae-bouton ae-bouton--discret" type="button" disabled={loading} onClick={() => setRefresh((value) => value + 1)}>{loading ? 'Actualisation…' : 'Actualiser'}</button></div><div className="ae-carte team-computers">{data.postes.length ? <ul>{data.postes.map((poste) => { const status = posteStatut(poste); return <li key={poste.id}><span><strong>{poste.nom}</strong><small>{poste.personne?.nom ?? 'Utilisateur non attribué'} · {status.detail}</small></span><span className={`ae-statut ${status.className}`}>{status.label}</span></li>; })}</ul> : <p>Aucun ordinateur n'est encore installé.</p>}</div></section>
+    <section className="team-section" aria-labelledby="team-computers-title"><div className="team-section-heading"><div><p className="ae-surtitre">Installations remontées</p><h3 id="team-computers-title" className="ae-titre">Les ordinateurs de l'entreprise</h3></div><button className="ae-bouton ae-bouton--discret" type="button" disabled={loading} onClick={() => setRefresh((value) => value + 1)}>{loading ? 'Actualisation…' : 'Actualiser'}</button></div><div className="ae-carte team-computers">{data.postes.length ? <ul>{data.postes.map((poste) => { const status = posteStatus(poste, awaitingSignals[poste.id]); return <li key={poste.id}><span><strong>{poste.nom}</strong><small>{poste.personne?.nom ?? 'Utilisateur non attribué'} · {status.detail}</small></span><span className={`ae-statut ${status.className}`}>{status.label}</span></li>; })}</ul> : <p>Aucun ordinateur n'est encore installé.</p>}</div></section>
   </div>;
 }

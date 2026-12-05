@@ -151,3 +151,25 @@ export interface PageActionsVue {
   actions: ActionVue[];
   suivant: string | null;
 }
+
+export interface Regle {
+  cle: string;
+  libelle: string;
+  verdict: 'a_regarder' | 'bloque';
+  reglable: boolean;
+}
+
+export interface Reglages {
+  qui_decide: 'dirigeant' | 'prestataire' | 'premier';
+  delai_minutes: 5 | 15 | 30;
+  sans_reponse: 'bloquer' | 'laisser_passer';
+  heures_calmes: { debut: string; fin: string; week_end: boolean } | null;
+  toujours_bloque: string[];
+  destinataires_rapport: string[];
+}
+
+export interface ModificationPoste {
+  en_conge_jusquau?: string | null;
+  personne_id?: string;
+  retirer?: boolean;
+}
