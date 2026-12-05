@@ -49,3 +49,21 @@ node --test backend/src/decisions/*.test.ts
 ```
 
 Le premier test rejoue l'écran de la maquette « Le salarié face à une action en attente » de bout en bout.
+
+## Moins d'alertes (#33)
+
+Règle produit : une ou deux alertes par mois au maximum.
+
+- **Regroupement** : même IA, même poste, alerte envoyée il y a moins de 10 minutes → la nouvelle
+  demande est retenue et visible sur le téléphone, sans nouvelle alerte. Même chose pour le rappel à mi-délai.
+- **Heures calmes** (`calme.ts`, par défaut 19 h – 8 h et le week-end, fuseau `Reglages.fuseau`,
+  Europe/Paris par défaut) : l'action reste bloquée, personne n'est dérangé. Le hook répond
+  « Accord demandé à Claire, qui répondra à partir de 8 h » (ou « lundi 8 h »). Le délai part du matin
+  (`notification_reportee_a`) ; à 8 h, `tick()` envoie une seule alerte par organisation.
+- **Rafale** : plus de 5 demandes sensibles (tout verdict autre que « ok ») en 10 minutes dans
+  l'organisation → les suivantes sont bloquées d'office (`regle_cle: 'rafale'`) ; à la première, une
+  alerte urgente part, même la nuit, vers `/?tout-couper` qui ouvre la confirmation « Tout couper »
+  sur la page téléphone.
+
+Nouveaux besoins côté base : `Decision.notifiee_le`, `Decision.notification_reportee_a`, la valeur
+`rafale` pour `Action.regle_cle`, et `actionsRecentes(organisation_id, depuis)` (index sur `cree_le`).

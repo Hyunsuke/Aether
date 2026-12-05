@@ -13,6 +13,8 @@ const RAFRAICHIR_MS = 5000;
 
 /** Adresse ouverte par la notification : /decisions/<id>. */
 const decisionDemandee = () => location.pathname.match(/^\/decisions\/([\w-]+)/)?.[1] ?? null;
+/** Adresse ouverte par l'alerte de rafale (#33) : /?tout-couper. */
+const toutCouperDemande = (url: string) => /[?&]tout-couper\b/.test(url);
 
 export function App() {
   const [jeton, setJeton] = useState<string | null>(() => localStorage.getItem(CLE_SESSION));
@@ -107,6 +109,7 @@ function Decisions(props: { api: ReturnType<typeof creerApi>; personne: Personne
   const [message, setMessage] = useState<string | null>(null);
   const [alertes, setAlertes] = useState<EtatAlertes | null>(null);
   const [focus, setFocus] = useState<string | null>(decisionDemandee);
+  const [rafale, setRafale] = useState(() => toutCouperDemande(location.search));
 
   const charger = useCallback(async () => {
     try {
@@ -127,8 +130,10 @@ function Decisions(props: { api: ReturnType<typeof creerApi>; personne: Personne
     const visible = () => document.visibilityState === 'visible' && charger();
     document.addEventListener('visibilitychange', visible);
     // Le service worker signale qu'une notification a été touchée alors que la page était ouverte.
-    const surMessage = (e: MessageEvent) => { if (e.data?.type === 'ouvrir') { setFocus(String(e.data.url).match(/decisions\/([\w-]+)/)?.[1] ?? null); charger(); } };
+    const surMessage = (e: MessageEvent) => { if (e.data?.type === 'ouvrir') { setRafale(toutCouperDemande(String(e.data.url))); setFocus(String(e.data.url).match(/decisions\/([\w-]+)/)?.[1] ?? null); charger(); } };
     navigator.serviceWorker?.addEventListener('message', surMessage);
+    // Un rechargement de la page ne doit pas rouvrir la confirmation.
+    if (toutCouperDemande(location.search)) history.replaceState(null, '', location.pathname);
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', visible); navigator.serviceWorker?.removeEventListener('message', surMessage); };
   }, [api, charger, organisation.id]);
 
@@ -180,7 +185,7 @@ function Decisions(props: { api: ReturnType<typeof creerApi>; personne: Personne
         try { setAlertes(await activerAlertes(api)); } catch { setMessage('Les alertes n’ont pas pu être activées sur ce téléphone.'); }
       }} />}
 
-      <ToutCouper ouvert={coupe} occupe={occupe} onChanger={(ouvert) => agir(() => api.disjoncteur(organisation.id, ouvert), ouvert ? 'Tous les assistants d’IA sont coupés.' : 'Les assistants d’IA sont rétablis.')} />
+      <ToutCouper ouvert={coupe} occupe={occupe} rafale={rafale} onVu={() => setRafale(false)} onChanger={(ouvert) => agir(() => api.disjoncteur(organisation.id, ouvert), ouvert ? 'Tous les assistants d’IA sont coupés.' : 'Les assistants d’IA sont rétablis.')} />
 
       {recentes.length > 0 && (
         <section className="ae-carte">

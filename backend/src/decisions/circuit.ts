@@ -18,11 +18,17 @@ import { evaluer } from '../rules/moteur.ts';
 import type { ActionAgent, CleRegle, Resultat } from '../rules/types.ts';
 import type { NouvelleAlerte } from '../notifications/types.ts';
 import type { MagasinDecisions } from './magasin.ts';
+import { dansHeuresCalmes, finDesHeuresCalmes, quandLeMatin } from './calme.ts';
 import type { Action, Decision, Demande, Personne, Poste, Reglages, ReponseAction, ResultatDecision, Via } from './types.ts';
 
 export const ATTENTE_COURTE_S = 45;
 export const RELANCE_MS = 3600_000;
 export const REVISABLE_MS = 24 * 3600_000;
+/** #33 : une seule alerte par IA et par poste sur cette fenêtre. */
+export const REGROUPEMENT_MS = 10 * 60_000;
+/** #33 : plus de RAFALE_SEUIL demandes sensibles sur RAFALE_FENETRE_MS, on bloque tout. */
+export const RAFALE_SEUIL = 5;
+export const RAFALE_FENETRE_MS = 10 * 60_000;
 
 export class ErreurDecision extends Error {
   statut: 403 | 404 | 409 | 400;
@@ -73,6 +79,8 @@ export const MESSAGES = {
   expiree: 'Personne n’a répondu à temps : action refusée par prudence.',
   disjoncteur: 'Tous les assistants d’IA sont coupés par votre responsable.',
   relance_utilisee: 'L’accord ne valait que pour une seule fois. Une nouvelle demande a été envoyée.',
+  matin: (qui: string, quand: string) => `Accord demandé à ${qui}, qui répondra à partir de ${quand}. Relancez la même demande à ce moment-là.`,
+  rafale: 'Trop de demandes sensibles en quelques minutes : Aether bloque tout par prudence. Votre responsable est prévenu.',
 };
 
 // ---------------------------------------------------------------- empreinte
@@ -92,6 +100,8 @@ export function creerCircuit(deps: DepsCircuit) {
   const maintenant = deps.maintenant ?? (() => new Date());
   const iso = () => maintenant().toISOString();
   const attentes = new Map<string, Set<() => void>>();
+  /** Fuseau de chaque organisation, retenu à la lecture des réglages (pour les phrases). */
+  const fuseauDe = new Map<string, string>();
 
   function reveiller(action_id: string) {
     for (const f of attentes.get(action_id) ?? []) f();
@@ -125,7 +135,9 @@ export function creerCircuit(deps: DepsCircuit) {
     let raison = a.raison;
     if (a.etat === 'en_attente' && d) {
       const qui = d.demandee_a.map((id) => personnes.find((p) => p.id === id)).filter(Boolean) as Personne[];
-      raison = `${a.raison ?? ''} ${MESSAGES.attente(qui.length === 1 ? prenom(qui[0]) : qui.length ? `${prenom(qui[0])} ou ${prenom(qui[1])}` : 'votre responsable')}`.trim();
+      const nom = qui.length === 1 ? prenom(qui[0]) : qui.length ? `${prenom(qui[0])} ou ${prenom(qui[1])}` : 'votre responsable';
+      const matin = d.notification_reportee_a && !d.notifiee_le ? new Date(d.notification_reportee_a) : null;
+      raison = `${a.raison ?? ''} ${matin ? MESSAGES.matin(nom, quandLeMatin(matin, maintenant(), fuseauDe.get(d.organisation_id))) : MESSAGES.attente(nom)}`.trim();
     }
     return {
       action_id: a.id,
@@ -161,19 +173,46 @@ export function creerCircuit(deps: DepsCircuit) {
     return (await m.decision(d.id))!;
   }
 
+  /**
+   * Compte les demandes sensibles (tout ce qui n'est pas « ok ») de l'organisation sur 10 minutes,
+   * sans compter l'action en cours. Au-delà de 5, c'est une rafale : à la première demande de trop,
+   * une seule alerte urgente part, même en heures calmes, et propose Tout couper.
+   */
+  async function surveillerRafale(poste: Poste, personnes: Personne[], reglages: Reglages, t: string, action_id: string): Promise<boolean> {
+    const depuis = new Date(Date.parse(t) - RAFALE_FENETRE_MS).toISOString();
+    const avant = (await m.actionsRecentes(poste.organisation_id, depuis)).filter((x) => x.verdict !== 'ok' && x.id !== action_id);
+    const n = avant.length;
+    if (n < RAFALE_SEUIL) return false;
+    if (n === RAFALE_SEUIL) {
+      const alerte: NouvelleAlerte = {
+        organisation_id: poste.organisation_id,
+        type: 'rafale',
+        objet_id: poste.organisation_id,
+        titre: 'Aether : beaucoup de demandes sensibles',
+        texte: 'Les assistants d’IA font beaucoup de demandes sensibles en peu de temps. Aether bloque tout par prudence.',
+        conseil: 'Si vous ne l’expliquez pas, coupez tous les assistants.',
+        url: `${deps.urlTelephone.replace(/\/$/, '')}/?tout-couper`,
+        aussi_par_email: true,
+        urgente: true,
+      };
+      for (const p of decideurs(personnes, reglages)) await deps.notify(p.id, alerte);
+    }
+    return true;
+  }
+
   // ------------------------------------------------------------ côté poste
 
   /**
    * POST /v1/actions : juge l'action d'un hook. `options.mode_prudent` : IA inconnue (#34).
-   * `regle` permet à #33 d'imposer un verdict (rafale).
    */
   async function verifierAction(poste_id: string, a: ActionAgent, options: { mode_prudent?: boolean } = {}): Promise<ReponseAction> {
     const poste = await m.poste(poste_id);
     if (!poste) throw new ErreurDecision(404, 'Poste inconnu.');
     const [org, reglages, personnes] = await Promise.all([m.organisation(poste.organisation_id), m.reglages(poste.organisation_id), m.personnes(poste.organisation_id)]);
     const t = iso();
+    if (reglages.fuseau) fuseauDe.set(poste.organisation_id, reglages.fuseau);
 
-    let r: Omit<Resultat, 'regle_cle'> & { regle_cle: CleRegle | 'disjoncteur' | null };
+    let r: Omit<Resultat, 'regle_cle'> & { regle_cle: CleRegle | 'disjoncteur' | 'rafale' | null };
     if (org?.disjoncteur_ouvert) {
       const base = evaluer(a);
       r = { ...base, verdict: 'bloque', regle_cle: 'disjoncteur', raison: MESSAGES.disjoncteur };
@@ -189,6 +228,7 @@ export function creerCircuit(deps: DepsCircuit) {
 
     if (r.verdict !== 'a_regarder') {
       await m.ajouterAction(action);
+      if (r.verdict === 'bloque' && r.regle_cle !== 'disjoncteur') await surveillerRafale(poste, personnes, reglages, t, action.id);
       return reponse(action, null, personnes);
     }
 
@@ -214,6 +254,13 @@ export function creerCircuit(deps: DepsCircuit) {
       break; // refusée, expirée, trop ancienne ou relance déjà utilisée : nouvelle demande
     }
 
+    // Rafale (#33) : plus de 5 demandes sensibles en 10 minutes dans l'entreprise, on bloque tout.
+    if (await surveillerRafale(poste, personnes, reglages, t, action.id)) {
+      Object.assign(action, { verdict: 'bloque', etat: 'refusee', regle_cle: 'rafale', raison: MESSAGES.rafale });
+      await m.ajouterAction(action);
+      return reponse(action, null, personnes);
+    }
+
     const qui = decideurs(personnes, reglages);
     const decision: Decision = {
       id: crypto.randomUUID(), action_id: action.id, poste_id, organisation_id: poste.organisation_id, agent: String(a.agent),
@@ -223,11 +270,29 @@ export function creerCircuit(deps: DepsCircuit) {
       conseil: 'bloquer', empreinte: emp, cree_le: t,
       expire_le: new Date(Date.parse(t) + reglages.delai_minutes * 60_000).toISOString(),
       rappel_envoye_le: null, mot_du_salarie: null, resultat: null, par: null, via: null, decidee_le: null, revisable_jusquau: null,
-      relance_utilisee_le: null,
+      relance_utilisee_le: null, notification_reportee_a: null, notifiee_le: null,
     };
+
+    const fuseau = reglages.fuseau ?? 'Europe/Paris';
+    let notifier = true;
+    if (dansHeuresCalmes(maintenant(), reglages.heures_calmes, fuseau)) {
+      // Heures calmes : personne n'est dérangé. L'action reste bloquée et le délai part du matin.
+      const matin = finDesHeuresCalmes(maintenant(), reglages.heures_calmes, fuseau);
+      decision.notification_reportee_a = matin.toISOString();
+      decision.expire_le = new Date(matin.getTime() + reglages.delai_minutes * 60_000).toISOString();
+      notifier = false;
+    } else {
+      // Même IA, même poste, alerte envoyée il y a moins de 10 minutes : elle couvre cette demande.
+      const depuis = maintenant().getTime() - REGROUPEMENT_MS;
+      // L'heure de l'alerte qui la couvre, pas la sienne : sinon un flot continu repousserait la fenêtre.
+      const couverte = (await m.decisionsDuPoste(poste_id)).find((x) => x.agent === decision.agent && x.notifiee_le && Date.parse(x.notifiee_le) > depuis);
+      decision.notifiee_le = couverte?.notifiee_le ?? t;
+      if (couverte) notifier = false;
+    }
+
     await m.ajouterAction(action);
     await m.ajouterDecision(decision);
-    await prevenir(decision.demandee_a, decision, poste, r.regle_cle ?? '');
+    if (notifier) await prevenir(decision.demandee_a, decision, poste, r.regle_cle ?? '');
     return reponse(action, decision, personnes);
   }
 
@@ -343,19 +408,32 @@ export function creerCircuit(deps: DepsCircuit) {
 
   // ------------------------------------------------------------ minuteur
 
-  /** À appeler toutes les 15 s environ : rappels à mi-délai, décisions expirées. */
-  async function tick(): Promise<{ rappels: number; expirees: number }> {
-    let rappels = 0, expirees = 0;
+  /** À appeler toutes les 15 s environ : rappels à mi-délai, décisions expirées, demandes de la nuit au matin. */
+  async function tick(): Promise<{ rappels: number; expirees: number; matin: number }> {
+    let rappels = 0, expirees = 0, matin = 0;
     const t = maintenant().getTime();
+    const auMatin = new Map<string, Decision[]>();
     for (const d of await m.decisionsOuvertes()) {
       if (Date.parse(d.expire_le) <= t) {
         await aJour(d);
         expirees++;
         continue;
       }
-      const milieu = Date.parse(d.cree_le) + (Date.parse(d.expire_le) - Date.parse(d.cree_le)) / 2;
-      if (!d.rappel_envoye_le && !d.notification_reportee_a && t >= milieu) {
+      if (!d.notifiee_le) {
+        // Fin des heures calmes : la demande de la nuit part maintenant.
+        if (d.notification_reportee_a && t >= Date.parse(d.notification_reportee_a)
+          && (await m.majDecision(d.id, { notifiee_le: iso() }, { notifiee_le: null }))) {
+          auMatin.set(d.organisation_id, [...(auMatin.get(d.organisation_id) ?? []), d]);
+        }
+        continue;
+      }
+      const debut = Date.parse(d.notifiee_le);
+      const milieu = debut + (Date.parse(d.expire_le) - debut) / 2;
+      if (!d.rappel_envoye_le && t >= milieu) {
         if (!(await m.majDecision(d.id, { rappel_envoye_le: iso() }, { rappel_envoye_le: null }))) continue;
+        // Regroupement (#33) : un rappel récent pour la même IA sur ce poste couvre celui-ci.
+        const voisines = await m.decisionsDuPoste(d.poste_id);
+        if (voisines.some((x) => x.id !== d.id && x.agent === d.agent && x.rappel_envoye_le && t - Date.parse(x.rappel_envoye_le) < REGROUPEMENT_MS)) continue;
         // Au prestataire aussi s'il peut décider.
         const personnes = await m.personnes(d.organisation_id);
         const prestataires = personnes.filter((p) => p.role === 'prestataire' && p.peut_decider && !d.demandee_a.includes(p.id)).map((p) => p.id);
@@ -366,7 +444,27 @@ export function creerCircuit(deps: DepsCircuit) {
         rappels++;
       }
     }
-    return { rappels, expirees };
+    // Au matin, une seule alerte par organisation, même s'il y a plusieurs demandes de la nuit.
+    for (const [org, ds] of auMatin) {
+      const ids = [...new Set(ds.flatMap((d) => d.demandee_a))];
+      if (ds.length === 1) {
+        const action = await m.action(ds[0].action_id);
+        await prevenir(ids, ds[0], (await m.poste(ds[0].poste_id))!, action?.regle_cle ?? '');
+      } else {
+        const alerte: NouvelleAlerte = {
+          organisation_id: org,
+          type: 'decision',
+          objet_id: ds[0].id,
+          titre: 'Aether : des actions attendent votre accord',
+          texte: `${ds.length} actions attendent votre accord depuis hier soir ou le week-end.`,
+          conseil: 'Nous vous conseillons de bloquer.',
+          url: `${deps.urlTelephone.replace(/\/$/, '')}/`,
+        };
+        for (const id of ids) await deps.notify(id, alerte);
+      }
+      matin += ds.length;
+    }
+    return { rappels, expirees, matin };
   }
 
   return { verifierAction, attendre, demandesDuPoste, motDuSalarie, decider, revenir, decisionsPour, couperTout, tick, decideurs, prevenir, aJour, clore };

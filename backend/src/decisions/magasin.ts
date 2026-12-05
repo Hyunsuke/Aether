@@ -11,6 +11,8 @@ export interface MagasinDecisions {
   poste(id: string): Promise<Poste | null>;
 
   ajouterAction(a: Action): Promise<void>;
+  /** Actions de l'organisation créées depuis `depuis` (ISO), pour repérer une rafale (#33). */
+  actionsRecentes(organisation_id: string, depuis: string): Promise<Action[]>;
   action(id: string): Promise<Action | null>;
   majAction(id: string, champs: Partial<Action>): Promise<void>;
 
@@ -42,6 +44,9 @@ export class MemoireDecisions implements MagasinDecisions {
   async personnes(id: string) { return this.personnesParOrg.get(id) ?? []; }
   async poste(id: string) { return this.postes.get(id) ?? null; }
   async ajouterAction(a: Action) { this.actions.set(a.id, { ...a }); }
+  async actionsRecentes(organisation_id: string, depuis: string) {
+    return [...this.actions.values()].filter((a) => this.postes.get(a.poste_id)?.organisation_id === organisation_id && a.cree_le >= depuis).map((a) => ({ ...a }));
+  }
   async action(id: string) { const a = this.actions.get(id); return a ? { ...a } : null; }
   async majAction(id: string, champs: Partial<Action>) { const a = this.actions.get(id); if (a) Object.assign(a, champs); }
   async ajouterDecision(d: Decision) { this.decisions.set(d.id, { ...d }); }

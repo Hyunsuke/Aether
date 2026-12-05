@@ -68,8 +68,17 @@ export function LigneDecidee(props: { d: Decision; occupe: boolean; onRevenir: (
 }
 
 /** « Tout couper », avec confirmation (ui/LEXIQUE.md : coupure d'urgence). */
-export function ToutCouper(props: { ouvert: boolean; occupe: boolean; onChanger: (ouvert: boolean) => void }) {
+/** `rafale` : ouvert depuis l'alerte « beaucoup de demandes sensibles » (#33), la confirmation s'affiche d'elle-même. */
+export function ToutCouper(props: { ouvert: boolean; occupe: boolean; rafale?: boolean; onVu?: () => void; onChanger: (ouvert: boolean) => void }) {
   const dialogue = useRef<HTMLDialogElement>(null);
+  // Garde l'explication affichée tant que la confirmation ouverte par l'alerte est visible.
+  const [montrerRafale, setMontrerRafale] = useState(false);
+  useEffect(() => { if (props.rafale) setMontrerRafale(true); }, [props.rafale]);
+  useEffect(() => {
+    if (!props.rafale) return;
+    if (!props.ouvert && !dialogue.current?.open) dialogue.current?.showModal();
+    props.onVu?.();
+  }, [props.rafale]);
   if (props.ouvert) {
     return (
       <section className="ae-carte ae-carte--sombre coupure">
@@ -83,11 +92,12 @@ export function ToutCouper(props: { ouvert: boolean; occupe: boolean; onChanger:
   }
   return (
     <>
-      <button className="ae-bouton ae-bouton--contour ae-bouton--large" type="button" onClick={() => dialogue.current?.showModal()}>
+      <button className="ae-bouton ae-bouton--contour ae-bouton--large" type="button" onClick={() => { setMontrerRafale(false); dialogue.current?.showModal(); }}>
         Tout couper
       </button>
       <dialog className="ae-confirmation" ref={dialogue}>
         <h2>Couper tous les assistants d’IA de l’entreprise ?</h2>
+        {montrerRafale && <p>Les assistants d’IA ont fait beaucoup de demandes sensibles en quelques minutes. Aether les bloque déjà ; si vous ne l’expliquez pas, coupez tout.</p>}
         <p>Les ordinateurs et les emails continuent de marcher. Vous pourrez rétablir à tout moment.</p>
         <div className="ae-confirmation__actions">
           <button className="ae-bouton ae-bouton--contour" type="button" onClick={() => dialogue.current?.close()}>Annuler</button>

@@ -64,7 +64,7 @@ export interface Action {
   resume: string;
   cible: string | null;
   destination: string | null;
-  regle_cle: CleRegle | 'disjoncteur' | null;
+  regle_cle: CleRegle | 'disjoncteur' | 'rafale' | null;
   verdict: Statut;
   raison: string | null;
   etat: EtatAction;
@@ -98,6 +98,8 @@ export interface Decision {
   relance_utilisee_le: string | null;
   /** Heures calmes (#33) : notification reportée au matin. */
   notification_reportee_a?: string | null;
+  /** Première notification envoyée (ou couverte par une alerte regroupée). Base du rappel à mi-délai. */
+  notifiee_le?: string | null;
 }
 
 /** Réponse au hook (openapi : ReponseAction). */
