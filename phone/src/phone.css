@@ -1,0 +1,25 @@
+/* Mise en page de la page téléphone. Les composants viennent de ui/ (classes ae-), jamais redéfinis ici. */
+*, *::before, *::after { box-sizing: border-box; } /* ui/components.css suppose border-box (largeur des fenêtres de confirmation) */
+html, body { background: var(--ae-fond); }
+body { margin: 0; font-size: 16px; }
+.page { max-width: 520px; margin: 0 auto; padding: max(env(safe-area-inset-top), 12px) 16px max(env(safe-area-inset-bottom), 24px); }
+.page main { display: flex; flex-direction: column; gap: var(--ae-espace-4); }
+.entete { display: flex; align-items: center; gap: 10px; min-height: 56px; }
+.marque { font-size: 20px; }
+.entete__droite { margin-left: auto; }
+.formulaire { display: flex; flex-direction: column; gap: var(--ae-espace-4); }
+.formulaire label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: 14px; }
+.formulaire input { min-height: var(--ae-cible-tactile); padding: 0 12px; border: 1.5px solid var(--ae-trait); border-radius: 10px; font: 16px var(--ae-police-texte); }
+.formulaire input:focus-visible { outline: 2px solid var(--ae-iris); outline-offset: 1px; }
+.erreur { color: var(--ae-nuit); background: var(--ae-corail-pale); padding: 10px 12px; border-radius: var(--ae-rayon-petit); margin: 0; }
+.message { margin: 0; font-weight: 600; }
+.calme { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ae-espace-2); }
+.calme p, .coupure p { margin: 0; }
+.coupure { display: flex; flex-direction: column; gap: var(--ae-espace-3); }
+.mot { margin: 0; padding: 10px 14px; border-left: 3px solid var(--ae-iris); background: var(--ae-lilas-pale); border-radius: 0 var(--ae-rayon-petit) var(--ae-rayon-petit) 0; font-size: 15px; }
+.petit { font-size: 13px; margin: 0; }
+.petit-titre { font-size: 17px; }
+.decidees { list-style: none; margin: var(--ae-espace-3) 0 0; padding: 0; }
+.ligne-decidee { display: flex; gap: var(--ae-espace-3); align-items: flex-start; padding: var(--ae-espace-3) 0; border-bottom: 1px solid var(--ae-trait-doux); }
+.ligne-decidee:last-child { border-bottom: none; }
+.ligne-decidee__question { margin: 0 0 4px; font-size: 14px; font-weight: 600; }
