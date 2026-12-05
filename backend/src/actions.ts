@@ -6,6 +6,7 @@ import { canAccess, orgQuery, peutDecider, type Personne } from './auth.ts';
 import { db } from './db.ts';
 import type { IaTrouvee } from './decisions/cas-limites.ts';
 import type { Decision } from './decisions/types.ts';
+import { reinitialiserDemo } from './demo.ts';
 import { REGLES } from './rules/catalogue.ts';
 import { cas, circuit, clePubliqueVapid, magasin } from './services.ts';
 
@@ -330,6 +331,15 @@ export function actionsRoutes(app: FastifyInstance) {
       return lireReglages(orgId);
     },
   );
+
+  // Only a demo organisation, by someone who sees it. Erases the session's real history too.
+  app.post<{ Querystring: { organisation_id: string } }>('/v1/demo/reinitialiser', { schema: { querystring: orgQuery } }, async (req, reply) => {
+    if (!(await canAccess(req.personne!, req.query.organisation_id))) return refuse(reply);
+    const { rows } = await db.query('SELECT demo FROM organisations WHERE id = $1', [req.query.organisation_id]);
+    if (!rows[0]?.demo) return reply.code(403).send({ erreur: 'Seule une organisation de démo peut être remise à zéro.' });
+    await reinitialiserDemo();
+    return reply.code(204).send();
+  });
 
   app.get('/v1/regles', { config: { auth: 'public' } }, async () => REGLES);
 
