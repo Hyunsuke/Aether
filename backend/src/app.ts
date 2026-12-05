@@ -1,28 +1,25 @@
 import Fastify from 'fastify';
 import cors from '@fastify/cors';
-import { canAccess, PERSONNE_COLS, requireSession } from './auth.ts';
+import { authenticate, canAccess, orgQuery, PERSONNE_COLS } from './auth.ts';
+import { postesRoutes } from './postes.ts';
 import { db } from './db.ts';
 
 const ROLES = ['dirigeant', 'associe', 'prestataire', 'salarie'];
-const orgQuery = {
-  type: 'object',
-  required: ['organisation_id'],
-  properties: { organisation_id: { type: 'string', format: 'uuid' } },
-} as const;
 
 export function buildApp() {
   const app = Fastify({ logger: process.env.NODE_ENV === 'production' });
   // Bearer tokens, no cookies: reflecting the origin is safe.
   app.register(cors, { origin: true });
   app.decorateRequest('personne', null);
-  app.addHook('preHandler', requireSession);
+  app.decorateRequest('poste', null);
+  app.addHook('preHandler', authenticate);
   app.setErrorHandler((err: { statusCode?: number; message: string }, req, reply) => {
     const status = err.statusCode ?? 500;
     if (status >= 500) req.log.error(err);
     reply.code(status).send({ erreur: status >= 500 ? 'Erreur du service' : err.message });
   });
 
-  app.get('/health', { config: { public: true } }, async () => ({ ok: true }));
+  app.get('/health', { config: { auth: 'public' } }, async () => ({ ok: true }));
 
   app.get('/v1/moi', async (req) => {
     const p = req.personne!;
@@ -123,7 +120,7 @@ export function buildApp() {
   app.post<{ Params: { personne_id: string }; Querystring: { code: string } }>(
     '/v1/personnes/:personne_id/note-lue',
     {
-      config: { public: true },
+      config: { auth: 'public' },
       schema: {
         params: { type: 'object', properties: { personne_id: { type: 'string', format: 'uuid' } } },
         querystring: { type: 'object', required: ['code'], properties: { code: { type: 'string', maxLength: 64 } } },
@@ -139,5 +136,6 @@ export function buildApp() {
     },
   );
 
+  postesRoutes(app);
   return app;
 }

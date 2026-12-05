@@ -16,7 +16,7 @@ npm test                 # une base de test neuve par fichier, supprimée à la 
 npm run typecheck
 ```
 
-Variables : `DATABASE_URL` (défaut : la base docker locale), `PORT` (défaut 4900), `NODE_ENV=production` pour les journaux.
+Variables : `DATABASE_URL` (défaut : la base docker locale), `PORT` (défaut 4900), `CONSOLE_URL` (adresse de la console, pour les liens d'installation), `NODE_ENV=production` pour les journaux.
 
 ## Ce qui existe
 
@@ -28,6 +28,12 @@ Variables : `DATABASE_URL` (défaut : la base docker locale), `PORT` (défaut 49
 | `GET /v1/personnes?organisation_id=` | Session, organisation accessible |
 | `POST /v1/personnes?organisation_id=` | Session, organisation accessible |
 | `POST /v1/personnes/{id}/note-lue?code=` | Public, avec le code reçu par email |
+| `POST /v1/postes/liens-installation?organisation_id=` | Session : code d'installation (ex. `MOREL-7K2QX9`) valable 7 jours |
+| `GET /v1/postes?organisation_id=`, `PATCH /v1/postes/{id}` | Session : liste, congé, utilisateur, retrait (le retrait révoque le jeton) |
+| `POST /v1/postes/{id}/commandes` | Session : couper, rétablir, arrêter un programme, corriger, retirer une IA |
+| `POST /v1/postes/enrolement` | Public : échange le code contre le jeton du poste, donné une seule fois |
+| `POST /v1/evenements` | Jeton du poste : lots de 100 au plus, `id` déjà reçu ignoré ; chaque lot sert de signal de vie |
+| `GET /v1/postes/moi/commandes` | Jeton du poste : commandes en attente et état de « Tout couper » |
 
 Un prestataire ne voit une organisation cliente que si une ligne `acces` le relie à elle. Les sessions sont stockées sous forme de hash SHA-256 ; elles sont créées par la connexion (#12).
 

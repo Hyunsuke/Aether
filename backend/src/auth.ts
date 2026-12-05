@@ -4,12 +4,22 @@ import { db } from './db.ts';
 
 export type Personne = { id: string; organisation_id: string; nom: string; email: string; role: string; note_lue_le: Date | null };
 
+// Query string of every route scoped to one organisation.
+export const orgQuery = {
+  type: 'object',
+  required: ['organisation_id'],
+  properties: { organisation_id: { type: 'string', format: 'uuid' } },
+} as const;
+
 export const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 export const PERSONNE_COLS = 'p.id, p.organisation_id, p.nom, p.email, p.role, p.note_lue_le';
 
+export type Poste = { id: string; organisation_id: string; nom: string; etat: string };
+
 declare module 'fastify' {
-  interface FastifyRequest { personne: Personne | null }
-  interface FastifyContextConfig { public?: boolean }
+  interface FastifyRequest { personne: Personne | null; poste: Poste | null }
+  // Default: a person's session. 'poste': a workstation token. 'public': no auth.
+  interface FastifyContextConfig { auth?: 'public' | 'poste' }
 }
 
 function bearer(req: FastifyRequest) {
@@ -17,11 +27,21 @@ function bearer(req: FastifyRequest) {
   return h.startsWith('Bearer ') ? h.slice(7) : null;
 }
 
-// Every route needs a person's session unless it is declared with config.public.
-export async function requireSession(req: FastifyRequest, reply: FastifyReply) {
+export async function authenticate(req: FastifyRequest, reply: FastifyReply) {
   req.personne = null;
-  if (req.routeOptions.config.public) return;
+  req.poste = null;
+  const auth = req.routeOptions.config.auth;
+  if (auth === 'public') return;
   const jeton = bearer(req);
+  if (auth === 'poste') {
+    // A retired workstation loses its access.
+    if (jeton) {
+      const { rows } = await db.query("SELECT id, organisation_id, nom, etat FROM postes WHERE jeton_hash = $1 AND etat <> 'retire'", [sha256(jeton)]);
+      req.poste = rows[0] ?? null;
+    }
+    if (!req.poste) return reply.code(401).send({ erreur: 'Jeton de poste manquant ou retiré' });
+    return;
+  }
   if (jeton) {
     const { rows } = await db.query(
       `SELECT ${PERSONNE_COLS} FROM sessions s JOIN personnes p ON p.id = s.personne_id WHERE s.jeton_hash = $1 AND s.expire_le > now()`,
