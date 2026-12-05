@@ -38,7 +38,40 @@ export type AttenteConnexion = Session | {
   etat: 'en_attente' | 'refusee' | 'expiree';
 };
 
-export interface AccueilSommaire {
+export type Statut = 'ok' | 'a_regarder' | 'bloque';
+
+export interface IA {
+  id: string;
+  poste_id: string;
+  cle: string;
+  nom: string;
+  editeur: string;
+  categorie: string;
+  statut: Statut;
+  pourquoi: string;
+  correction: string | null;
+  controle: string;
+  details_techniques: string[];
+}
+
+export interface Accueil {
   phrase: string;
+  a_regarder: {
+    ia: IA;
+    titre: string;
+    explication: string;
+    detail_technique: string;
+    peut_corriger: boolean;
+  }[];
+  semaine: { actions_verifiees: number; actions_bloquees: number; alertes_envoyees: number };
   postes: { proteges: number; prevus: number };
+  prestataire: Personne | null;
+  disjoncteur_ouvert: boolean;
+}
+
+export interface Commande {
+  id: string;
+  poste_id: string;
+  type: string;
+  etat: 'en_attente' | 'appliquee' | 'echec';
 }

@@ -1,4 +1,4 @@
-import type { AccueilSommaire, AttenteConnexion, Connexion, Moi, Personne, Session } from './types.ts';
+import type { Accueil, AttenteConnexion, Commande, Connexion, IA, Moi, Personne, Session } from './types.ts';
 
 export const API_URL = import.meta.env?.VITE_API_URL ?? 'http://localhost:4800';
 
@@ -70,7 +70,14 @@ export function createApi(baseUrl: string) {
       const response = await request<Moi>(baseUrl, '/v1/moi', {}, token);
       return { personne: publicPerson(response.personne), organisations: response.organisations };
     },
-    accueil: (token: string, organisationId: string) => request<AccueilSommaire>(baseUrl, `/v1/organisation/accueil?organisation_id=${encodeURIComponent(organisationId)}`, {}, token),
+    accueil: async (token: string, organisationId: string): Promise<Accueil> => {
+      const response = await request<Accueil>(baseUrl, `/v1/organisation/accueil?organisation_id=${encodeURIComponent(organisationId)}`, {}, token);
+      return { ...response, prestataire: response.prestataire ? publicPerson(response.prestataire) : null };
+    },
+    ias: (token: string, organisationId: string) => request<IA[]>(baseUrl, `/v1/ias?organisation_id=${encodeURIComponent(organisationId)}`, {}, token),
+    corrigerIa: (token: string, iaId: string) => request<Commande>(baseUrl, `/v1/ias/${encodeURIComponent(iaId)}/corriger`, { method: 'POST' }, token),
+    validerIa: (token: string, iaId: string) => request<IA>(baseUrl, `/v1/ias/${encodeURIComponent(iaId)}/valider`, { method: 'POST' }, token),
+    disjoncteur: (token: string, organisationId: string, ouvert: boolean) => request<{ disjoncteur_ouvert: boolean }>(baseUrl, `/v1/organisation/disjoncteur?organisation_id=${encodeURIComponent(organisationId)}`, { method: 'POST', body: JSON.stringify({ ouvert }) }, token),
     deconnecter: (token: string) => request<void>(baseUrl, '/v1/auth/deconnexion', { method: 'POST' }, token),
   };
 }
