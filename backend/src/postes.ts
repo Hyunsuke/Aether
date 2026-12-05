@@ -5,7 +5,7 @@ import { canAccess, orgQuery, sha256, type Personne } from './auth.ts';
 import { db } from './db.ts';
 
 // Where employees open their install link (console page, #23).
-const CONSOLE_URL = process.env.CONSOLE_URL ?? 'http://localhost:5173';
+export const CONSOLE_URL = process.env.CONSOLE_URL ?? 'http://localhost:5173';
 const AGENTS = ['claude-code', 'cursor', 'gemini-cli', 'codex'];
 const COMMANDES = ['arreter_programme', 'corriger', 'retirer_ia', 'couper_tout', 'retablir'];
 // No 0/O or 1/I/L: the code is read aloud and typed by hand.
@@ -99,22 +99,23 @@ async function appliquer(c: pg.PoolClient, posteId: string, e: Evenement) {
   }
 }
 
+// A 7-day install code for the organisation and the link employees open.
+export async function creerLienInstallation(organisationId: string, parId: string) {
+  const { nom } = (await db.query('SELECT nom FROM organisations WHERE id = $1', [organisationId])).rows[0];
+  const { rows } = await db.query(
+    'INSERT INTO liens_installation (code, organisation_id, cree_par) VALUES ($1, $2, $3) RETURNING code, expire_le',
+    [codeInstallation(nom), organisationId, parId],
+  );
+  return { code_installation: rows[0].code as string, url: `${CONSOLE_URL}/installer?code=${encodeURIComponent(rows[0].code)}`, expire_le: rows[0].expire_le };
+}
+
 export function postesRoutes(app: FastifyInstance) {
   // ---------------------------------------------------------------- console side
 
   app.post<{ Querystring: { organisation_id: string } }>('/v1/postes/liens-installation', { schema: { querystring: orgQuery } }, async (req, reply) => {
     const orgId = req.query.organisation_id;
     if (!(await canAccess(req.personne!, orgId))) return reply.code(403).send({ erreur: 'Organisation non accessible' });
-    const { nom } = (await db.query('SELECT nom FROM organisations WHERE id = $1', [orgId])).rows[0];
-    const { rows } = await db.query(
-      'INSERT INTO liens_installation (code, organisation_id, cree_par) VALUES ($1, $2, $3) RETURNING code, expire_le',
-      [codeInstallation(nom), orgId, req.personne!.id],
-    );
-    return reply.code(201).send({
-      code_installation: rows[0].code,
-      url: `${CONSOLE_URL}/installer?code=${encodeURIComponent(rows[0].code)}`,
-      expire_le: rows[0].expire_le,
-    });
+    return reply.code(201).send(await creerLienInstallation(orgId, req.personne!.id));
   });
 
   app.get<{ Querystring: { organisation_id: string } }>('/v1/postes', { schema: { querystring: orgQuery } }, async (req, reply) => {

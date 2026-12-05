@@ -1,7 +1,8 @@
 import Fastify from 'fastify';
 import cors from '@fastify/cors';
 import { authenticate, canAccess, orgQuery, PERSONNE_COLS } from './auth.ts';
-import { postesRoutes } from './postes.ts';
+import { CONSOLE_URL, creerLienInstallation, postesRoutes } from './postes.ts';
+import { envoyerEmail, invitationSalarie } from './emails.ts';
 import { db } from './db.ts';
 
 const ROLES = ['dirigeant', 'associe', 'prestataire', 'salarie'];
@@ -105,11 +106,23 @@ export function buildApp() {
       if (!(await canAccess(req.personne!, req.query.organisation_id))) return reply.code(403).send({ erreur: 'Organisation non accessible' });
       try {
         const { rows } = await db.query(
-          `INSERT INTO personnes AS p (organisation_id, nom, email, role) VALUES ($1, $2, $3, $4) RETURNING ${PERSONNE_COLS}`,
+          `INSERT INTO personnes AS p (organisation_id, nom, email, role) VALUES ($1, $2, $3, $4) RETURNING ${PERSONNE_COLS}, p.note_code`,
           [req.query.organisation_id, req.body.nom, req.body.email, req.body.role],
         );
-        // shortcut: the install link and information note email are sent by #31.
-        return reply.code(201).send(rows[0]);
+        const { note_code, ...personne } = rows[0];
+        // Employees get the install link and the information note; a failed email does not undo the addition.
+        if (personne.role === 'salarie') {
+          const org = (await db.query('SELECT nom FROM organisations WHERE id = $1', [personne.organisation_id])).rows[0];
+          await envoyerEmail(invitationSalarie({
+            a: personne.email,
+            prenom: personne.nom.split(' ')[0],
+            dirigeant: req.personne!.nom,
+            organisation: org.nom,
+            lienInstallation: (await creerLienInstallation(personne.organisation_id, req.personne!.id)).url,
+            lienNote: `${CONSOLE_URL}/note?personne=${personne.id}&code=${note_code}`,
+          }));
+        }
+        return reply.code(201).send(personne);
       } catch (e) {
         if ((e as { code?: string }).code === '23505') return reply.code(409).send({ erreur: 'Email déjà utilisé' });
         throw e;

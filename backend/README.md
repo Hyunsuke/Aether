@@ -48,11 +48,24 @@ Le projet Neon est lié par `neon.ts` (`neon init`). `neon deploy` écrit les ac
 
 Sans `.env.local`, tout part sur le PostgreSQL docker local. `npm test` utilise toujours le docker local.
 
+## Emails (Brevo)
+
+`src/emails.ts` : `envoyerEmail({ a, sujet, texte, lien?, html? })` renvoie `true` si l'email est accepté, ne lève jamais d'erreur. Utilisé par le service, `notify()` d'Henri et le rapport de Victor. Modèles : `codeVerification`, `invitationSalarie` (lien d'installation + note d'information), `rapport` (HTML fourni par `reports/`).
+
+Ajouter un salarié (`POST /v1/personnes`, rôle `salarie`) lui envoie l'invitation. Le lien de la note pointe sur `CONSOLE_URL/note?personne=…&code=…` : la page de la console appelle `POST /v1/personnes/{id}/note-lue?code=…`.
+
+Sans `BREVO_API_KEY`, rien ne part : les emails sont affichés dans le terminal. Pour les vrais envois :
+
+1. Compte Brevo gratuit (300 emails par jour) → Senders : ajouter et vérifier l'adresse d'expédition.
+2. SMTP & API → API Keys : créer une clé.
+3. Dans `.env.local` (et sur Render) : `BREVO_API_KEY` et `EMAIL_EXPEDITEUR` (l'adresse vérifiée).
+4. `npm run essai:emails -- votre@adresse` envoie les trois modèles. Prévenir que les premiers peuvent arriver en indésirables.
+
 ## Déployer (Render, offre gratuite)
 
 1. **Render** : New → Web Service, depuis ce dépôt :
    - Branch : `maquetteTest` ; Root Directory : `backend`
    - Runtime : Node ; Build Command : `npm ci --omit=dev` ; Start Command : `npm start`
    - Health Check Path : `/health`
-   - Variables : `DATABASE_URL` et `DATABASE_URL_UNPOOLED` (les valeurs de `.env.local`), `NODE_ENV` = `production`, `CONSOLE_URL` = adresse de la console
+   - Variables : `DATABASE_URL` et `DATABASE_URL_UNPOOLED` (les valeurs de `.env.local`), `NODE_ENV` = `production`, `CONSOLE_URL` = adresse de la console, `BREVO_API_KEY` et `EMAIL_EXPEDITEUR`
 2. Le service s'endort après 15 minutes sans requête : ouvrir `/health` avant chaque démo (premier appel ≈ 50 s).

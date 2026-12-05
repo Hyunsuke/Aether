@@ -9,7 +9,8 @@
     "start": "node --env-file-if-exists=.env.local src/server.ts",
     "migrate": "node --env-file-if-exists=.env.local src/migrate.ts",
     "typecheck": "tsc",
-    "test": "node --import ./test/setup.ts --test test/*.test.ts"
+    "test": "node --import ./test/setup.ts --test test/*.test.ts",
+    "essai:emails": "node --env-file-if-exists=.env.local src/essai-emails.ts"
   },
   "dependencies": {
     "@fastify/cors": "^11.4.3",

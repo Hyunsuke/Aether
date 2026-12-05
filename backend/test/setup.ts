@@ -11,6 +11,9 @@ await c.query(`DROP DATABASE IF EXISTS ${nom} WITH (FORCE)`);
 await c.query(`CREATE DATABASE ${nom}`);
 await c.end();
 delete process.env.DATABASE_URL_UNPOOLED;
+// No real email from tests: emails.ts keeps them in memory.
+delete process.env.BREVO_API_KEY;
+process.env.NODE_ENV = 'test';
 process.env.DATABASE_URL = admin.replace(/\/aether$/, `/${nom}`);
 
 process.once('beforeExit', async () => {
