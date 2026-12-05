@@ -45,7 +45,11 @@ function bearer(req) {
 
 const sessionDe = (req) => db.sessions[bearer(req)] ?? null;
 const posteDe = (req) => db.postes.find((p) => p.jeton === bearer(req)) ?? null;
-const personne = (pid) => db.personnes.find((p) => p.id === pid);
+// The password never leaves the mock, like mot_de_passe_hash in the real service.
+const sansMotDePasse = (p) => { if (!p) return p; const { mot_de_passe, ...reste } = p; return reste; };
+const personne = (pid) => sansMotDePasse(db.personnes.find((p) => p.id === pid));
+// Organisations created by signup; every other route still works on the demo organisation.
+const organisationDe = (pers) => (db.autres_organisations ?? []).find((o) => o.id === pers?.organisation_id) ?? db.organisation;
 const posteVue = (p) => {
   const { jeton, ...reste } = p;
   return { ...reste, personne: personne(p.personne_id) ?? null };
@@ -113,7 +117,7 @@ function accueil() {
       alertes_envoyees: db.decisions.length + 1,
     },
     postes: { proteges: db.postes.filter((p) => p.etat === 'actif').length, prevus: db.organisation.postes_prevus },
-    prestataire: db.personnes.find((p) => p.role === 'prestataire') ?? null,
+    prestataire: sansMotDePasse(db.personnes.find((p) => p.role === 'prestataire')) ?? null,
     disjoncteur_ouvert: db.organisation.disjoncteur_ouvert,
   };
 }
@@ -129,8 +133,11 @@ const route = (method, path, auth, fn) => {
 
 // Comptes
 route('POST', '/v1/auth/inscription', null, async (req, res, p, body) => {
+  if (!body.organisation?.nom || !body.organisation?.metier) return send(res, 400, { erreur: 'Organisation manquante (nom et metier)' });
   if (db.personnes.some((x) => x.email === body.email)) return send(res, 409, { erreur: 'Email déjà utilisé' });
-  const pers = { id: id(), organisation_id: db.organisation.id, nom: body.nom, email: body.email, role: 'dirigeant', mot_de_passe: body.mot_de_passe, note_lue_le: null };
+  const org = { id: id(), nom: body.organisation.nom, metier: body.organisation.metier, postes_prevus: body.organisation.postes_prevus ?? 0, estimation_ia: null, disjoncteur_ouvert: false, demo: false };
+  (db.autres_organisations ??= []).push(org);
+  const pers = { id: id(), organisation_id: org.id, nom: body.nom, email: body.email, role: 'dirigeant', mot_de_passe: body.mot_de_passe, note_lue_le: null };
   db.personnes.push(pers);
   console.log(`  code de vérification pour ${body.email} : 123456`);
   send(res, 201, { personne_id: pers.id });
@@ -140,7 +147,7 @@ route('POST', '/v1/auth/verification', null, async (req, res, p, body) => {
   if (!pers || body.code !== '123456') return send(res, 400, { erreur: 'Code faux ou expiré' });
   const jeton = id();
   db.sessions[jeton] = pers.id;
-  send(res, 200, { etat: 'ouverte', jeton, personne: pers });
+  send(res, 200, { etat: 'ouverte', jeton, personne: sansMotDePasse(pers) });
 });
 route('POST', '/v1/auth/connexion', null, async (req, res, p, body) => {
   const pers = db.personnes.find((x) => x.email === body.email && x.mot_de_passe === body.mot_de_passe);
@@ -165,7 +172,7 @@ route('POST', '/v1/auth/connexion/{demande_id}/confirmer', 'session', async (req
   send(res, 204);
 });
 route('POST', '/v1/auth/deconnexion', 'session', async (req, res) => { delete db.sessions[bearer(req)]; send(res, 204); });
-route('GET', '/v1/moi', 'session', async (req, res, p, b, s) => send(res, 200, { personne: personne(s), organisations: [db.organisation] }));
+route('GET', '/v1/moi', 'session', async (req, res, p, b, s) => send(res, 200, { personne: personne(s), organisations: [organisationDe(personne(s))] }));
 
 // Organisation
 route('GET', '/v1/organisation/accueil', 'session', async (req, res) => send(res, 200, accueil()));

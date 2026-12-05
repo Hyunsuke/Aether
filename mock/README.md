@@ -40,6 +40,6 @@ curl -s 'localhost:4800/v1/organisation/accueil?organisation_id=org-morel' -H 'A
 ## Différences avec le vrai service
 
 - Pas de base de données, pas d'emails, pas de notifications réelles.
-- `organisation_id` est accepté mais ignoré (une seule organisation).
+- `organisation_id` est accepté mais ignoré : l'inscription crée bien une organisation (renvoyée par `/v1/moi`), mais toutes les autres routes travaillent sur Cabinet Morel.
 - « C'est moi » est accepté tout seul au bout de 3 secondes.
 - Les chiffres de la semaine de l'accueil sont gonflés pour ressembler à la maquette.
