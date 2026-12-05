@@ -166,7 +166,7 @@ export function comptesRoutes(app: FastifyInstance) {
     async (req, reply: FastifyReply) => {
       // shortcut: no rate limit on wrong passwords in the demo; add one before any real use.
       const { rows } = await db.query(
-        'SELECT id, organisation_id, email, mot_de_passe_hash, email_verifie_le, appareils_notification FROM personnes WHERE lower(email) = lower($1) AND mot_de_passe_hash IS NOT NULL',
+        'SELECT id, organisation_id, email, mot_de_passe_hash, email_verifie_le, appareils_notification FROM personnes WHERE lower(email) = lower($1) AND mot_de_passe_hash IS NOT NULL AND partie_le IS NULL',
         [req.body.email],
       );
       const p = rows[0];

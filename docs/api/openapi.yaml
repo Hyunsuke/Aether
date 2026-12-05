@@ -238,6 +238,21 @@ paths:
           description: Envoi tenté
           content: { application/json: { schema: { type: object, properties: { invitation_envoyee: { type: boolean } } } } }
         '409': { description: Cette personne n'est pas salariée }
+  /v1/personnes/{personne_id}/depart:
+    post:
+      tags: [Organisation]
+      summary: Départ d'une personne
+      description: |
+        Réservé au dirigeant ou au prestataire autorisé. La personne reste dans l'historique (décisions, actions)
+        mais perd ses sessions et sa connexion, disparaît de `GET /v1/personnes` et ne reçoit plus de demandes.
+        Ses postes sont détachés et leur historique archivé. Un prestataire d'une autre organisation perd seulement
+        l'accès à celle-ci.
+      parameters:
+        - $ref: '#/components/parameters/OrganisationId'
+        - { name: personne_id, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Fait }
+        '409': { description: Soi-même, ou dernier dirigeant de l'organisation }
   /v1/personnes/{personne_id}/note-lue:
     post:
       tags: [Organisation]
@@ -316,7 +331,7 @@ paths:
               type: object
               properties:
                 en_conge_jusquau: { type: string, format: date, nullable: true }
-                personne_id: { type: string, description: Changement d'utilisateur (l'historique est archivé) }
+                personne_id: { type: string, nullable: true, description: Changement d'utilisateur (l'historique est archivé). null détache le poste sans le réaffecter }
                 retirer: { type: boolean }
       responses:
         '200':

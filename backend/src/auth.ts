@@ -44,7 +44,7 @@ export async function authenticate(req: FastifyRequest, reply: FastifyReply) {
   }
   if (jeton) {
     const { rows } = await db.query(
-      `SELECT ${PERSONNE_COLS} FROM sessions s JOIN personnes p ON p.id = s.personne_id WHERE s.jeton_hash = $1 AND s.expire_le > now()`,
+      `SELECT ${PERSONNE_COLS} FROM sessions s JOIN personnes p ON p.id = s.personne_id WHERE s.jeton_hash = $1 AND s.expire_le > now() AND p.partie_le IS NULL`,
       [sha256(jeton)],
     );
     req.personne = rows[0] ?? null;

@@ -247,7 +247,7 @@ route('POST', '/v1/organisation/disjoncteur', 'session', async (req, res, p, bod
   if (body.ouvert) await circuit.couperTout(db.organisation.id, s);
   send(res, 200, { disjoncteur_ouvert: db.organisation.disjoncteur_ouvert });
 });
-route('GET', '/v1/personnes', 'session', async (req, res) => send(res, 200, db.personnes.map(({ mot_de_passe, ...x }) => x)));
+route('GET', '/v1/personnes', 'session', async (req, res) => send(res, 200, db.personnes.filter((x) => !x.partie_le).map(({ mot_de_passe, partie_le, ...x }) => x)));
 route('POST', '/v1/personnes', 'session', async (req, res, p, body, s) => {
   if (!decideur(s)) return send(res, 403, { erreur: 'Seuls le dirigeant ou le prestataire peuvent ajouter quelqu’un.' });
   const pers = { id: id(), organisation_id: db.organisation.id, nom: body.nom, email: body.email, role: body.role, note_lue_le: null };
@@ -263,6 +263,22 @@ route('POST', '/v1/personnes/{personne_id}/renvoyer', 'session', async (req, res
   if (pers.role !== 'salarie') return send(res, 409, { erreur: 'Seuls les salariés reçoivent la note et le lien d’installation.' });
   console.log(`  invitation (factice) renvoyée à ${pers.email}`);
   send(res, 200, { invitation_envoyee: true });
+});
+// Départ : plus de session ni de Mac, historique archivé ; le dernier dirigeant reste.
+route('POST', '/v1/personnes/{personne_id}/depart', 'session', async (req, res, p, b, s) => {
+  if (!decideur(s)) return send(res, 403, { erreur: 'Seuls le dirigeant ou le prestataire peuvent le faire.' });
+  if (p.personne_id === s) return send(res, 409, { erreur: 'Vous ne pouvez pas vous retirer vous-même.' });
+  const pers = db.personnes.find((x) => x.id === p.personne_id && !x.partie_le);
+  if (!pers) return send(res, 404, { erreur: 'Personne inconnue' });
+  if (pers.role === 'dirigeant' && db.personnes.filter((x) => x.role === 'dirigeant' && !x.partie_le).length <= 1) return send(res, 409, { erreur: 'L’organisation doit garder au moins un dirigeant.' });
+  pers.partie_le = now();
+  for (const [jeton, qui] of Object.entries(db.sessions)) if (qui === pers.id) delete db.sessions[jeton];
+  for (const poste of db.postes.filter((x) => x.personne_id === pers.id)) {
+    poste.personne_id = null;
+    for (const a of m.actions.values()) if (a.poste_id === poste.id) a.archivee_le ??= now();
+  }
+  m.personnesParOrg.set(db.organisation.id, (m.personnesParOrg.get(db.organisation.id) ?? []).filter((x) => x.id !== pers.id));
+  send(res, 204);
 });
 route('POST', '/v1/personnes/{personne_id}/note-lue', null, async (req, res, p) => {
   const pers = db.personnes.find((x) => x.id === p.personne_id);
@@ -287,7 +303,8 @@ route('PATCH', '/v1/postes/{poste_id}', 'session', async (req, res, p, body, s) 
   const poste = db.postes.find((x) => x.id === p.poste_id);
   if (!poste) return send(res, 404, { erreur: 'Poste inconnu' });
   if (!decideur(s)) return send(res, 403, { erreur: 'Seuls le dirigeant ou le prestataire peuvent le faire.' });
-  if (body.personne_id && body.personne_id !== poste.personne_id) {
+  // personne_id: null détache le Mac sans le réaffecter (départ).
+  if ('personne_id' in body && body.personne_id !== poste.personne_id) {
     poste.personne_id = body.personne_id;
     // Nouvel utilisateur : l'historique du précédent est archivé (GET /v1/actions?archives=true).
     for (const a of m.actions.values()) if (a.poste_id === poste.id) a.archivee_le ??= now();

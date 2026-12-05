@@ -61,6 +61,7 @@ Correspondance avec le MVP actuel : Validée et Protégé → `ok` ; À valider,
 | `email_verifie_le` | date ou null | Code à 6 chiffres |
 | `note_lue_le` | date ou null | Confirmation de lecture de la note d'information |
 | `appareils_notification` | liste | Abonnements de notification du téléphone (voir `docs/decisions/alertes-telephone.md`) |
+| `partie_le` | date ou null | Départ : gardée pour l'historique, sans connexion ni poste, hors de l'équipe |
 | `ntfy_sujet` | texte ou null | Sujet ntfy de secours quand le téléphone n'est pas abonné |
 
 **Qui peut décider** d'une action sensible : `dirigeant`, `associe`, `prestataire`. **Jamais** `salarie`.

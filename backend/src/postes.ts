@@ -124,7 +124,7 @@ export function postesRoutes(app: FastifyInstance) {
   }
   const seulDecideur = { erreur: 'Seuls le dirigeant ou le prestataire peuvent le faire.' };
 
-  app.patch<{ Params: { poste_id: string }; Body: { en_conge_jusquau?: string | null; personne_id?: string; retirer?: boolean } }>(
+  app.patch<{ Params: { poste_id: string }; Body: { en_conge_jusquau?: string | null; personne_id?: string | null; retirer?: boolean } }>(
     '/v1/postes/:poste_id',
     {
       schema: {
@@ -133,7 +133,8 @@ export function postesRoutes(app: FastifyInstance) {
           type: 'object',
           properties: {
             en_conge_jusquau: { type: ['string', 'null'], format: 'date' },
-            personne_id: { type: 'string', format: 'uuid' },
+            // null detaches the Mac from its user (departure) without assigning a new one.
+            personne_id: { type: ['string', 'null'], format: 'uuid' },
             retirer: { type: 'boolean' },
           },
         },
@@ -145,9 +146,11 @@ export function postesRoutes(app: FastifyInstance) {
       if (!orgId) return reply.code(404).send({ erreur: 'Poste inconnu' });
       if (!(await peutDecider(req.personne!, orgId))) return reply.code(403).send(seulDecideur);
       const b = req.body;
-      if (b.personne_id) {
-        const ok = await db.query('SELECT 1 FROM personnes WHERE id = $1 AND organisation_id = $2', [b.personne_id, orgId]);
-        if (!ok.rowCount) return reply.code(400).send({ erreur: 'Cette personne ne fait pas partie de l’organisation' });
+      if ('personne_id' in b) {
+        if (b.personne_id !== null) {
+          const ok = await db.query('SELECT 1 FROM personnes WHERE id = $1 AND organisation_id = $2 AND partie_le IS NULL', [b.personne_id, orgId]);
+          if (!ok.rowCount) return reply.code(400).send({ erreur: 'Cette personne ne fait pas partie de l’organisation' });
+        }
         // New user: the previous user's history is archived, not shown as theirs (kept with archives=true).
         const change = await db.query('UPDATE postes SET personne_id = $2 WHERE id = $1 AND personne_id IS DISTINCT FROM $2', [id, b.personne_id]);
         if (change.rowCount) await db.query('UPDATE actions SET archivee_le = now() WHERE poste_id = $1 AND archivee_le IS NULL', [id]);

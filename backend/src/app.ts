@@ -81,7 +81,7 @@ export function buildApp() {
 
   app.get<{ Querystring: { organisation_id: string } }>('/v1/personnes', { schema: { querystring: orgQuery } }, async (req, reply) => {
     if (!(await canAccess(req.personne!, req.query.organisation_id))) return reply.code(403).send({ erreur: 'Organisation non accessible' });
-    const { rows } = await db.query(`SELECT ${PERSONNE_COLS} FROM personnes p WHERE p.organisation_id = $1 ORDER BY p.nom`, [req.query.organisation_id]);
+    const { rows } = await db.query(`SELECT ${PERSONNE_COLS} FROM personnes p WHERE p.organisation_id = $1 AND p.partie_le IS NULL ORDER BY p.nom`, [req.query.organisation_id]);
     return rows;
   });
 
@@ -153,6 +153,47 @@ export function buildApp() {
       if (!(await peutDecider(req.personne!, p.organisation_id))) return reply.code(403).send({ erreur: 'Seuls le dirigeant ou le prestataire peuvent le faire.' });
       if (p.role !== 'salarie') return reply.code(409).send({ erreur: 'Seuls les salariés reçoivent la note et le lien d’installation.' });
       return { invitation_envoyee: await inviterSalarie(req.params.personne_id, req.personne!) };
+    },
+  );
+
+  // Someone leaves (Romain, #35). Own people are kept for the history but lose sessions, login and
+  // Macs (detached, history archived); a provider from another organisation just loses this access.
+  // shortcut: open decisions already addressed to them keep their recipients; they expire as usual.
+  app.post<{ Params: { personne_id: string }; Querystring: { organisation_id: string } }>(
+    '/v1/personnes/:personne_id/depart',
+    { schema: { querystring: orgQuery, params: { type: 'object', properties: { personne_id: { type: 'string', format: 'uuid' } } } } },
+    async (req, reply) => {
+      const orgId = req.query.organisation_id;
+      const id = req.params.personne_id;
+      if (!(await peutDecider(req.personne!, orgId))) return reply.code(403).send({ erreur: 'Seuls le dirigeant ou le prestataire peuvent le faire.' });
+      if (id === req.personne!.id) return reply.code(409).send({ erreur: 'Vous ne pouvez pas vous retirer vous-même.' });
+      const p = (await db.query('SELECT organisation_id, role FROM personnes WHERE id = $1 AND partie_le IS NULL', [id])).rows[0];
+      if (!p) return reply.code(404).send({ erreur: 'Personne inconnue' });
+      if (p.organisation_id !== orgId) {
+        const r = await db.query('DELETE FROM acces WHERE personne_id = $1 AND organisation_id = $2', [id, orgId]);
+        return r.rowCount ? reply.code(204).send() : reply.code(404).send({ erreur: 'Personne inconnue' });
+      }
+      const c = await db.connect();
+      try {
+        await c.query('BEGIN');
+        // The organisation must keep a leader: lock its leaders while checking.
+        const dirigeants = (await c.query("SELECT id FROM personnes WHERE organisation_id = $1 AND role = 'dirigeant' AND partie_le IS NULL FOR UPDATE", [orgId])).rows;
+        if (p.role === 'dirigeant' && dirigeants.length <= 1) {
+          await c.query('ROLLBACK');
+          return reply.code(409).send({ erreur: 'L’organisation doit garder au moins un dirigeant.' });
+        }
+        await c.query('UPDATE personnes SET partie_le = now() WHERE id = $1', [id]);
+        await c.query('DELETE FROM sessions WHERE personne_id = $1', [id]);
+        const macs = (await c.query('UPDATE postes SET personne_id = NULL WHERE personne_id = $1 RETURNING id', [id])).rows.map((r) => r.id);
+        await c.query('UPDATE actions SET archivee_le = now() WHERE poste_id = ANY($1) AND archivee_le IS NULL', [macs]);
+        await c.query('COMMIT');
+      } catch (err) {
+        await c.query('ROLLBACK');
+        throw err;
+      } finally {
+        c.release();
+      }
+      return reply.code(204).send();
     },
   );
 

@@ -58,7 +58,7 @@ export class MagasinPg implements MagasinCasLimites, MagasinAlertes {
   // Own people, plus providers of another organisation linked through acces.
   async personnes(organisation_id: string): Promise<Personne[]> {
     const { rows } = await db.query(
-      `SELECT id, nom, role, true AS peut_decider FROM personnes WHERE organisation_id = $1
+      `SELECT id, nom, role, true AS peut_decider FROM personnes WHERE organisation_id = $1 AND partie_le IS NULL
        UNION ALL
        SELECT p.id, p.nom, p.role, a.peut_decider FROM acces a JOIN personnes p ON p.id = a.personne_id
        WHERE a.organisation_id = $1 AND p.organisation_id <> $1`,
