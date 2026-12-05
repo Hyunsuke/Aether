@@ -1,4 +1,5 @@
-import type { Accueil, AttenteConnexion, Commande, Connexion, IA, LienInstallation, Moi, Personne, Poste, Session } from './types.ts';
+import { actionLisible, regleLisible } from './historique-state.ts';
+import type { Accueil, Action, ActionVue, AttenteConnexion, Commande, Connexion, Decision, DecisionVue, FiltreActions, IA, LienInstallation, Moi, PageActions, PageActionsVue, Personne, Poste, Session } from './types.ts';
 
 export const API_URL = import.meta.env?.VITE_API_URL ?? 'http://localhost:4800';
 
@@ -68,6 +69,39 @@ function publicPoste(poste: Poste): Poste {
   };
 }
 
+function publicDecision(decision: Decision): DecisionVue {
+  return {
+    id: decision.id,
+    action_id: decision.action_id,
+    resultat: decision.resultat ?? null,
+    par: decision.par ?? null,
+    via: decision.via ?? null,
+    decidee_le: decision.decidee_le ?? null,
+    revisable_jusquau: decision.revisable_jusquau ?? null,
+  };
+}
+
+function publicAction(action: Action, isProvider: boolean): ActionVue {
+  return {
+    id: action.id,
+    poste: { nom: action.poste?.nom ?? 'Ordinateur inconnu' },
+    agent: action.agent,
+    etat: action.etat,
+    decision: action.decision ? publicDecision(action.decision) : null,
+    cree_le: action.cree_le,
+    libelle_action: actionLisible(action),
+    libelle_regle: regleLisible(action),
+    ...(isProvider ? { details: {
+      resume: action.resume,
+      destination: action.destination ?? null,
+      regle: action.regle ?? null,
+      poste_id: action.poste?.id ?? '',
+      question: action.decision?.question ?? null,
+      pourquoi: action.decision?.pourquoi ?? null,
+    } } : {}),
+  };
+}
+
 export function createApi(baseUrl: string) {
   return {
     inscrire: (values: Inscription) => request<{ personne_id: string }>(baseUrl, '/v1/auth/inscription', { method: 'POST', body: JSON.stringify(values) }),
@@ -91,6 +125,18 @@ export function createApi(baseUrl: string) {
     personnes: async (token: string, organisationId: string): Promise<Personne[]> => {
       const response = await request<Personne[]>(baseUrl, `/v1/personnes?organisation_id=${encodeURIComponent(organisationId)}`, {}, token);
       return response.map(publicPerson);
+    },
+    actions: async (token: string, organisationId: string, filtre: FiltreActions, isProvider: boolean, apres?: string): Promise<PageActionsVue> => {
+      const params = new URLSearchParams({ organisation_id: organisationId, filtre });
+      if (apres) params.set('apres', apres);
+      const response = await request<PageActions>(baseUrl, `/v1/actions?${params}`, {}, token);
+      return { actions: response.actions.map((action) => publicAction(action, isProvider)), suivant: response.suivant ?? null };
+    },
+    revenirDecision: async (token: string, decisionId: string, resultat: 'autorisee' | 'refusee'): Promise<DecisionVue> => {
+      const response = await request<Decision>(baseUrl, `/v1/decisions/${encodeURIComponent(decisionId)}/revenir`, {
+        method: 'POST', body: JSON.stringify({ resultat }),
+      }, token);
+      return publicDecision(response);
     },
     ajouterPersonne: async (token: string, organisationId: string, values: Pick<Personne, 'nom' | 'email' | 'role'>): Promise<Personne> => {
       const response = await request<Personne>(baseUrl, `/v1/personnes?organisation_id=${encodeURIComponent(organisationId)}`, { method: 'POST', body: JSON.stringify(values) }, token);
