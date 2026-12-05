@@ -125,7 +125,7 @@ Ce qu'un agent a tenté. Créée par l'API de vérification (`POST /v1/actions`)
 |---|---|---|
 | `id` | uuid | |
 | `poste_id` | uuid | |
-| `agent` | enum | `claude-code`, `cursor`, `gemini-cli`, `codex` |
+| `agent` | texte | `claude-code`, `cursor`, `gemini-cli`, `codex`, ou la clé d'une IA inconnue à hooks (`windsurf`…), jugée en mode prudent |
 | `session_id` | texte ou null | Fourni par l'agent |
 | `dossier` | texte | Dossier de travail de la session |
 | `outil` | texte | Nom brut chez l'agent : `Bash`, `beforeShellExecution`, `run_shell_command`… |
