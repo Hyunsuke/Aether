@@ -1,4 +1,4 @@
-import type { Accueil, AttenteConnexion, Commande, Connexion, IA, Moi, Personne, Session } from './types.ts';
+import type { Accueil, AttenteConnexion, Commande, Connexion, IA, LienInstallation, Moi, Personne, Poste, Session } from './types.ts';
 
 export const API_URL = import.meta.env?.VITE_API_URL ?? 'http://localhost:4800';
 
@@ -54,6 +54,20 @@ function publicSession(session: Session): Session {
   return { etat: 'ouverte', jeton: session.jeton, personne: publicPerson(session.personne) };
 }
 
+function publicPoste(poste: Poste): Poste {
+  return {
+    id: poste.id,
+    nom: poste.nom,
+    personne: poste.personne ? publicPerson(poste.personne) : null,
+    systeme: poste.systeme,
+    version_agent: poste.version_agent,
+    dernier_signal_le: poste.dernier_signal_le,
+    etat: poste.etat,
+    en_conge_jusquau: poste.en_conge_jusquau,
+    agents_branches: poste.agents_branches ?? [],
+  };
+}
+
 export function createApi(baseUrl: string) {
   return {
     inscrire: (values: Inscription) => request<{ personne_id: string }>(baseUrl, '/v1/auth/inscription', { method: 'POST', body: JSON.stringify(values) }),
@@ -74,6 +88,19 @@ export function createApi(baseUrl: string) {
       const response = await request<Accueil>(baseUrl, `/v1/organisation/accueil?organisation_id=${encodeURIComponent(organisationId)}`, {}, token);
       return { ...response, prestataire: response.prestataire ? publicPerson(response.prestataire) : null };
     },
+    personnes: async (token: string, organisationId: string): Promise<Personne[]> => {
+      const response = await request<Personne[]>(baseUrl, `/v1/personnes?organisation_id=${encodeURIComponent(organisationId)}`, {}, token);
+      return response.map(publicPerson);
+    },
+    ajouterPersonne: async (token: string, organisationId: string, values: Pick<Personne, 'nom' | 'email' | 'role'>): Promise<Personne> => {
+      const response = await request<Personne>(baseUrl, `/v1/personnes?organisation_id=${encodeURIComponent(organisationId)}`, { method: 'POST', body: JSON.stringify(values) }, token);
+      return publicPerson(response);
+    },
+    postes: async (token: string, organisationId: string): Promise<Poste[]> => {
+      const response = await request<Poste[]>(baseUrl, `/v1/postes?organisation_id=${encodeURIComponent(organisationId)}`, {}, token);
+      return response.map(publicPoste);
+    },
+    lienInstallation: (token: string, organisationId: string) => request<LienInstallation>(baseUrl, `/v1/postes/liens-installation?organisation_id=${encodeURIComponent(organisationId)}`, { method: 'POST' }, token),
     ias: (token: string, organisationId: string) => request<IA[]>(baseUrl, `/v1/ias?organisation_id=${encodeURIComponent(organisationId)}`, {}, token),
     corrigerIa: (token: string, iaId: string) => request<Commande>(baseUrl, `/v1/ias/${encodeURIComponent(iaId)}/corriger`, { method: 'POST' }, token),
     validerIa: (token: string, iaId: string) => request<IA>(baseUrl, `/v1/ias/${encodeURIComponent(iaId)}/valider`, { method: 'POST' }, token),

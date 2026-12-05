@@ -75,3 +75,21 @@ export interface Commande {
   type: string;
   etat: 'en_attente' | 'appliquee' | 'echec';
 }
+
+export interface Poste {
+  id: string;
+  nom: string;
+  personne: Personne | null;
+  systeme: string;
+  version_agent: string;
+  dernier_signal_le: string | null;
+  etat: 'actif' | 'eteint' | 'silencieux' | 'aether_arrete' | 'en_conge' | 'retire';
+  en_conge_jusquau: string | null;
+  agents_branches: string[];
+}
+
+export interface LienInstallation {
+  code_installation: string;
+  url: string;
+  expire_le: string;
+}
