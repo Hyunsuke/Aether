@@ -1,0 +1,4 @@
+.DS_Store
+mac/.build/
+build/
+node_modules/

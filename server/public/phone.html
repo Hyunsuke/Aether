@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0E0B1D">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/assets/logo.svg">
+<link rel="apple-touch-icon" href="/assets/logo.svg">
+<title>Aether · Alertes</title>
+<link rel="stylesheet" href="/assets/aether.css">
+<style>
+  body { min-height: 100dvh; display: flex; flex-direction: column; }
+  header { background: var(--nuit); color: #fff; padding: calc(env(safe-area-inset-top) + 16px) 20px 16px; display: flex; align-items: center; justify-content: space-between; }
+  header .brand { display: flex; align-items: center; gap: 10px; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 20px; }
+  header .who { color: var(--lilas); font-size: 13px; background: none; border: 0; padding: 8px 0; }
+  main { flex: 1; padding: 20px; display: flex; flex-direction: column; gap: 16px; max-width: 560px; width: 100%; margin: 0 auto; }
+  h1 { margin: 0; font-size: 26px; line-height: 1.2; }
+  .meta { display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 600; color: var(--ardoise); }
+  .dot { width: 10px; height: 10px; border-radius: 5px; background: var(--corail); flex-shrink: 0; }
+  dl { margin: 0; background: #fff; border-radius: 14px; padding: 4px 16px; }
+  dl div { display: flex; justify-content: space-between; gap: 12px; padding: 11px 0; border-bottom: 1px solid #EEECF4; font-size: 14px; }
+  dl div:last-child { border-bottom: 0; }
+  dt { color: var(--ardoise); flex-shrink: 0; }
+  dd { margin: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+  .cmd { font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; background: #fff; border-radius: 12px; padding: 12px 14px; overflow-wrap: anywhere; color: var(--ardoise); }
+  .bar { height: 6px; border-radius: 3px; background: var(--trait); overflow: hidden; }
+  .bar > div { height: 6px; background: var(--corail); border-radius: 3px; transition: width 1s linear; }
+  .actions { margin-top: auto; display: flex; flex-direction: column; gap: 10px; padding-bottom: env(safe-area-inset-bottom); }
+  .actions .btn { height: 54px; font-size: 17px; border-radius: 12px; }
+  .done-icon { margin: 48px auto 0; width: 88px; height: 88px; border-radius: 44px; display: flex; align-items: center; justify-content: center; }
+  .center { text-align: center; }
+  .history { display: flex; flex-direction: column; gap: 8px; }
+  .history .row { background: #fff; border-radius: 12px; padding: 12px 14px; display: flex; justify-content: space-between; gap: 12px; align-items: center; font-size: 14px; }
+  .error { background: var(--corail-pale); border-radius: 12px; padding: 14px; font-size: 14px; }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand"><img src="/assets/logo.svg" width="28" height="28" alt="">Aether</span>
+  <button class="who" id="who" type="button" aria-label="Changer le nom affiché dans le journal">Alertes</button>
+</header>
+<main id="main" aria-live="polite"></main>
+
+<script src="/assets/app.js"></script>
+<script>
+const { api, esc, time, STATUS } = Aether;
+const main = document.getElementById('main');
+const whoBtn = document.getElementById('who');
+let myName = localStorage.getItem('aether-name') || 'Téléphone';
+let lastResult = null; // { status, action, until }
+let currentId = null;
+let clockOffset = 0;
+
+whoBtn.textContent = myName;
+whoBtn.onclick = () => {
+  const n = prompt('Votre prénom (inscrit au journal) :', myName === 'Téléphone' ? '' : myName);
+  if (n !== null) { myName = n.trim() || 'Téléphone'; localStorage.setItem('aether-name', myName); whoBtn.textContent = myName; }
+};
+
+async function decide(id, decision) {
+  try {
+    const a = await api(`/api/actions/${id}/decision`, { method: 'POST', body: JSON.stringify({ decision, by: myName }) });
+    lastResult = { action: a, until: Date.now() + 8000 };
+    if (navigator.vibrate) navigator.vibrate(30);
+  } catch (e) { alert(e.message); }
+  refresh();
+}
+
+function renderPending(a, timeout) {
+  const left = Math.max(0, Math.round((new Date(a.expiresAt) - (Date.now() + clockOffset)) / 1000));
+  if (currentId === a.id) {
+    // Mise à jour légère : seulement le compte à rebours.
+    document.getElementById('secs').textContent = left;
+    document.getElementById('bar').style.width = Math.round(left / timeout * 100) + '%';
+    return;
+  }
+  currentId = a.id;
+  if (navigator.vibrate) navigator.vibrate([80, 60, 80]);
+  main.innerHTML = `
+    <div class="meta"><span class="dot pulse"></span>Action retenue · ${esc(a.host)} · ${time(a.createdAt)}</div>
+    <h1>${esc(a.agent)} : ${esc(a.reason || a.ruleLabel)}</h1>
+    <dl>
+      <div><dt>Agent</dt><dd>${esc(a.agent)}</dd></div>
+      <div><dt>Poste</dt><dd>${esc(a.host)}${a.user ? ' · ' + esc(a.user) : ''}</dd></div>
+      <div><dt>Règle</dt><dd>${esc(a.ruleLabel)}</dd></div>
+      <div><dt>Dossier</dt><dd>${esc(a.cwd)}</dd></div>
+    </dl>
+    <div class="cmd">${esc(a.summary)}</div>
+    <div>
+      <div class="bar"><div id="bar" style="width:${Math.round(left / timeout * 100)}%"></div></div>
+      <p class="muted" style="margin:8px 0 0;font-size:13px">Sans réponse : refus automatique dans <strong id="secs" style="color:var(--nuit)">${left}</strong> s</p>
+    </div>
+    <div class="actions">
+      <button class="btn btn-danger" type="button" id="deny">Bloquer</button>
+      <button class="btn btn-primary" type="button" id="allow">Autoriser une fois</button>
+    </div>`;
+  document.getElementById('deny').onclick = () => decide(a.id, 'deny');
+  document.getElementById('allow').onclick = () => decide(a.id, 'allow');
+}
+
+function renderResult(a) {
+  currentId = null;
+  const blocked = a.status !== 'allowed';
+  const title = a.status === 'timeout' ? 'Bloquée automatiquement' : blocked ? 'Action bloquée' : 'Autorisée une fois';
+  const text = a.status === 'timeout'
+    ? 'Personne n’a répondu à temps : Aether a refusé l’action par défaut.'
+    : blocked ? `${a.agent} a été prévenu. Rien n’est parti du poste.` : 'L’action s’exécute cette fois-ci seulement. La règle reste active.';
+  main.innerHTML = `
+    <div class="done-icon" style="background:${blocked ? 'var(--corail)' : 'var(--violet)'}">
+      ${blocked
+        ? '<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#0E0B1D" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>'
+        : '<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>'}
+    </div>
+    <h1 class="center">${title}</h1>
+    <p class="center muted" style="margin:0;font-size:15px;line-height:1.5">${text}</p>
+    <dl><div><dt>Inscrit au journal</dt><dd>${esc(a.decidedBy)} · ${a.decidedAt ? time(a.decidedAt) : ''}</dd></div></dl>`;
+}
+
+function renderIdle(s) {
+  currentId = null;
+  const recent = s.actions.filter((a) => a.verdict === 'pause' || a.status === 'denied' || a.status === 'timeout').slice(0, 6);
+  main.innerHTML = `
+    <div style="margin-top:24px" class="center">
+      <img src="/assets/logo.svg" width="64" height="64" alt="">
+      <h1 style="margin-top:12px">Rien à valider</h1>
+      <p class="muted" style="margin:8px 0 0">Gardez cette page ouverte : les actions retenues s’afficheront ici.</p>
+      ${s.breaker ? '<p class="error" style="margin-top:16px"><strong>Disjoncteur ouvert :</strong> tous les agents sont coupés.</p>' : ''}
+    </div>
+    ${recent.length ? `<h2 style="margin:16px 0 0;font-size:18px">Dernières décisions</h2>
+    <div class="history">${recent.map((a) => `
+      <div class="row"><span><strong>${esc(a.ruleLabel || a.tool)}</strong><br><span class="muted" style="font-size:13px">${time(a.createdAt)} · ${esc(a.decidedBy || '')}</span></span>
+      <span class="chip ${STATUS[a.status][1]}">${STATUS[a.status][0]}</span></div>`).join('')}</div>` : ''}`;
+}
+
+async function refresh() {
+  try {
+    const s = await api('/api/state');
+    clockOffset = new Date(s.now) - Date.now();
+    const pending = s.pending[0] ?? null;
+    if (pending) renderPending(pending, s.decisionTimeout);
+    else if (lastResult && Date.now() < lastResult.until) {
+      const fresh = s.actions.find((a) => a.id === lastResult.action.id) || lastResult.action;
+      renderResult(fresh);
+    } else {
+      // Une action qui vient d'expirer sans réponse : on le montre aussi.
+      if (currentId) {
+        const gone = s.actions.find((a) => a.id === currentId);
+        if (gone && gone.status !== 'pending') { lastResult = { action: gone, until: Date.now() + 8000 }; return renderResult(gone); }
+      }
+      renderIdle(s);
+    }
+  } catch (e) {
+    currentId = null;
+    main.innerHTML = `<p class="error">${esc(e.auth ? e.message : 'Serveur Aether injoignable. Vérifiez que le Mac et le téléphone sont sur le même Wi-Fi.')}</p>`;
+  }
+}
+
+refresh();
+setInterval(refresh, 1000);
+</script>
+</body>
+</html>

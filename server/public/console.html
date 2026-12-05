@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="/assets/logo.svg">
+<title>Aether · Console</title>
+<link rel="stylesheet" href="/assets/aether.css">
+<style>
+  .layout { min-height: 100vh; display: flex; flex-wrap: wrap; }
+  nav { flex: 1 1 220px; background: var(--nuit); padding: 24px 16px; display: flex; flex-direction: column; gap: 24px; }
+  nav .brand { display: flex; align-items: center; gap: 10px; padding: 0 8px; color: #fff; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 22px; }
+  nav a { display: block; padding: 10px 12px; border-radius: 8px; color: var(--lilas); font-size: 14px; text-decoration: none; }
+  nav a:hover { background: var(--indigo); color: #fff; }
+  nav .hosts { margin-top: auto; padding: 12px; border-radius: 10px; background: var(--indigo); color: var(--lilas); font-size: 12px; }
+  nav .hosts strong { display: block; color: #fff; font-size: 14px; margin-top: 4px; }
+  main { flex: 999 1 560px; min-width: 0; padding: 32px clamp(16px, 4vw, 48px) 48px; display: flex; flex-direction: column; gap: 28px; }
+  header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; }
+  header h1 { margin: 4px 0 0; font-size: 34px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 16px; }
+  .kpi { border-radius: 14px; padding: 20px; background: #fff; display: flex; flex-direction: column; gap: 6px; }
+  .kpi .n { font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 40px; }
+  .kpi .l { font-size: 13px; color: var(--ardoise); }
+  .kpi.risk { background: var(--corail-pale); }
+  .kpi.dark { background: var(--indigo); }
+  .kpi.dark .l { color: var(--lilas); } .kpi.dark .n { color: #fff; }
+  .pending { background: var(--nuit); color: #fff; border-radius: 14px; padding: 20px 24px; display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between; }
+  .pending .txt { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .pending code { color: var(--lilas); font-size: 13px; overflow-wrap: anywhere; }
+  .section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+  h2 { margin: 0; font-size: 22px; }
+  .filters { display: flex; gap: 6px; flex-wrap: wrap; }
+  .filters button { height: 36px; padding: 0 14px; border-radius: 999px; font-size: 13px; font-weight: 600; background: #fff; color: var(--ardoise); border: 1.5px solid var(--trait); }
+  .filters button[aria-pressed="true"] { background: var(--violet); color: #fff; border-color: var(--violet); }
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { text-align: left; padding: 10px 12px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--ardoise); font-weight: 600; border-bottom: 1px solid var(--trait); }
+  td { padding: 12px; border-bottom: 1px solid #EEECF4; vertical-align: top; }
+  td.t { white-space: nowrap; color: var(--ardoise); font-variant-numeric: tabular-nums; }
+  td code { font-size: 12.5px; overflow-wrap: anywhere; }
+  tr.hl { background: #FFF6F6; }
+  .two { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; }
+  .two > .card { flex: 3 1 520px; min-width: 0; }
+  .two > .card.side { flex: 2 1 300px; }
+  .rule { padding: 14px; border-radius: 10px; background: var(--fond); display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
+  .rule.deny { background: var(--corail-pale); }
+  .indices { display: flex; gap: 3px; }
+  .indices span { width: 18px; height: 18px; border-radius: 4px; font-size: 10px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; background: var(--fond); color: #8A8AA0; }
+  .indices span.on { background: var(--lilas-pale); color: var(--indigo); }
+  .empty { color: var(--ardoise); font-size: 14px; padding: 12px 0; }
+  .error { background: var(--corail-pale); border-radius: 12px; padding: 14px; }
+  footer { font-size: 13px; color: var(--ardoise); line-height: 1.5; }
+</style>
+</head>
+<body>
+<div class="layout">
+  <nav aria-label="Navigation principale">
+    <span class="brand"><img src="/assets/logo.svg" width="30" height="30" alt="">Aether</span>
+    <div>
+      <a href="#vue">Vue d’ensemble</a>
+      <a href="#journal">Journal</a>
+      <a href="#inventaire">Inventaire des IA</a>
+      <a href="#echanges">Échanges</a>
+      <a href="#regles">Règles</a>
+      <a href="/phone" target="_blank" rel="noopener">Page téléphone</a>
+    </div>
+    <div class="hosts">Postes suivis<strong id="hosts">—</strong></div>
+  </nav>
+
+  <main>
+    <header id="vue">
+      <div><span class="eyebrow" id="today"></span><h1>Vue d’ensemble</h1></div>
+      <button class="btn btn-outline" type="button" id="breaker">Couper tous les agents</button>
+    </header>
+
+    <div id="error"></div>
+    <div id="pending"></div>
+    <section class="kpis" id="kpis" aria-label="Chiffres du jour"></section>
+
+    <section class="card" id="journal" aria-labelledby="h-journal">
+      <div class="section-head">
+        <h2 id="h-journal">Journal</h2>
+        <div class="filters" role="group" aria-label="Filtrer le journal">
+          <button type="button" data-f="all" aria-pressed="true">Tout</button>
+          <button type="button" data-f="held">Retenues</button>
+          <button type="button" data-f="denied">Bloquées</button>
+          <button type="button" data-f="events">Détections</button>
+        </div>
+      </div>
+      <div class="scroll"><table style="min-width:760px">
+        <thead><tr><th scope="col">Heure</th><th scope="col">Qui</th><th scope="col">Action</th><th scope="col">Règle</th><th scope="col">Décision</th></tr></thead>
+        <tbody id="journal-rows"></tbody>
+      </table></div>
+    </section>
+
+    <div class="two">
+      <section class="card" id="inventaire" aria-labelledby="h-inv">
+        <div class="section-head"><h2 id="h-inv">Inventaire des IA</h2><span class="muted" id="scanned" style="font-size:13px"></span></div>
+        <div class="scroll"><table style="min-width:620px">
+          <thead><tr><th scope="col">IA</th><th scope="col">Indices</th><th scope="col">Contrôle</th><th scope="col">Statut</th></tr></thead>
+          <tbody id="inv-rows"></tbody>
+        </table></div>
+        <p class="muted" style="font-size:12px;margin:12px 0 0">Indices : 1 application · 2 programme · 3 réseau · 4 modèles · 5 configuration d’agent · 6 extension.</p>
+      </section>
+
+      <section class="card side" id="regles" aria-labelledby="h-regles">
+        <h2 id="h-regles" style="margin-bottom:14px">Règles actives</h2>
+        <div id="rules"></div>
+        <p class="muted" style="font-size:13px;line-height:1.5;margin:4px 0 0">Ces règles s’appliquent aux actions de Claude Code. Pour les autres IA du poste, Aether détecte et peut arrêter le programme.</p>
+      </section>
+    </div>
+
+    <section class="card" id="echanges" aria-labelledby="h-flows">
+      <div class="section-head"><h2 id="h-flows">Échanges avec les fournisseurs d’IA</h2></div>
+      <div class="scroll"><table style="min-width:620px">
+        <thead><tr><th scope="col">Programme</th><th scope="col">Fournisseur probable</th><th scope="col">Adresse</th><th scope="col">Méthode</th></tr></thead>
+        <tbody id="flow-rows"></tbody>
+      </table></div>
+      <p class="muted" style="font-size:12px;margin:12px 0 0">Aether voit à qui parle chaque programme, jamais le contenu des échanges. Les navigateurs sont exclus : pas d’historique de navigation.</p>
+    </section>
+
+    <footer>Aether enregistre les actions des agents, jamais le contenu des prompts ni l’historique de navigation. Aucune note ni classement des salariés.</footer>
+  </main>
+</div>
+
+<script src="/assets/app.js"></script>
+<script>
+const { api, esc, time, STATUS } = Aether;
+const $ = (id) => document.getElementById(id);
+let filter = 'all';
+let last = null;
+
+$('today').textContent = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+
+document.querySelectorAll('.filters button').forEach((b) => {
+  b.onclick = () => {
+    filter = b.dataset.f;
+    document.querySelectorAll('.filters button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    if (last) render(last);
+  };
+});
+
+$('breaker').onclick = async () => {
+  const open = !(last && last.breaker);
+  if (open && !confirm('Couper tous les agents ? Chaque action de Claude Code sera refusée et l’application Mac arrêtera les programmes d’IA en cours.')) return;
+  await api('/api/breaker', { method: 'POST', body: JSON.stringify({ open }) });
+  refresh();
+};
+
+async function decide(id, decision) {
+  await api(`/api/actions/${id}/decision`, { method: 'POST', body: JSON.stringify({ decision, by: 'Console' }) });
+  refresh();
+}
+
+const CHIP = { ok: 'chip-ok', pending: 'chip-pending', risk: 'chip-risk' };
+
+function render(s) {
+  const hosts = Object.keys(s.inventory);
+  $('hosts').textContent = hosts.length ? `${hosts.length} · ${hosts.join(', ')}` : 'Aucun poste encore';
+  const items = hosts.flatMap((h) => (s.inventory[h].items || []).map((i) => ({ ...i, host: h })));
+  const flows = hosts.flatMap((h) => (s.inventory[h].flows || []).map((f) => ({ ...f, host: h })));
+  const toTreat = items.filter((i) => i.risk === 'risk');
+
+  $('breaker').textContent = s.breaker ? 'Refermer le disjoncteur' : 'Couper tous les agents';
+  $('breaker').className = s.breaker ? 'btn btn-danger' : 'btn btn-outline';
+
+  $('pending').innerHTML = s.pending.map((a) => `
+    <div class="pending" role="alert">
+      <div class="txt"><strong><span class="chip chip-denied" style="margin-right:8px">Action retenue</span>${esc(a.agent)} · ${esc(a.reason || a.ruleLabel)}</strong>
+        <code>${esc(a.summary)}</code>
+        <span style="font-size:13px;color:var(--lilas)">Validation demandée sur le téléphone · refus automatique à ${time(a.expiresAt)}</span></div>
+      <div style="display:flex;gap:8px"><button class="btn btn-danger" type="button" onclick="decide('${a.id}','deny')">Bloquer</button>
+      <button class="btn btn-primary" type="button" onclick="decide('${a.id}','allow')">Autoriser une fois</button></div>
+    </div>`).join('');
+
+  $('kpis').innerHTML = `
+    <div class="kpi"><span class="l">IA trouvées</span><span class="n">${items.length}</span><span class="l">${hosts.length ? 'sur ' + hosts.length + ' poste' + (hosts.length > 1 ? 's' : '') : 'lancez l’application Mac'}</span></div>
+    <div class="kpi ${toTreat.length ? 'risk' : ''}"><span class="l">Points à traiter</span><span class="n">${toTreat.length}</span><span class="l">${esc(toTreat.slice(0, 2).map((i) => i.name).join(', ') || 'rien d’urgent')}</span></div>
+    <div class="kpi"><span class="l">Actions de Claude Code contrôlées aujourd’hui</span><span class="n">${s.stats.controlledToday}</span><span class="l">${s.stats.heldToday} retenue${s.stats.heldToday > 1 ? 's' : ''}, ${s.stats.deniedToday} bloquée${s.stats.deniedToday > 1 ? 's' : ''}</span></div>
+    <div class="kpi dark"><span class="l">Disjoncteur</span><span class="n">${s.breaker ? 'Ouvert' : 'Fermé'}</span><span class="l">${s.breaker ? 'tous les agents sont coupés' : 'refus par défaut si le hook échoue'}</span></div>`;
+
+  const actionRows = s.actions.map((a) => ({ at: a.createdAt, kind: 'action', a }));
+  const eventRows = s.events.map((e) => ({ at: e.at, kind: 'event', e }));
+  let rows = [...actionRows, ...eventRows].sort((x, y) => y.at.localeCompare(x.at));
+  if (filter === 'held') rows = rows.filter((r) => r.kind === 'action' && r.a.verdict === 'pause');
+  if (filter === 'denied') rows = rows.filter((r) => r.kind === 'action' && (r.a.status === 'denied' || r.a.status === 'timeout'));
+  if (filter === 'events') rows = rows.filter((r) => r.kind === 'event');
+  $('journal-rows').innerHTML = rows.slice(0, 150).map((r) => {
+    if (r.kind === 'event') {
+      return `<tr><td class="t">${time(r.at)}</td><td><strong>Aether</strong></td><td>${esc(r.e.text)}${r.e.host ? ' · ' + esc(r.e.host) : ''}</td><td class="muted">—</td>
+        <td><span class="chip ${r.e.kind === 'risk' ? 'chip-risk' : 'chip-info'}">${r.e.kind === 'risk' ? 'À traiter' : 'Info'}</span></td></tr>`;
+    }
+    const a = r.a;
+    const [label, cls] = STATUS[a.status];
+    return `<tr class="${a.status === 'denied' || a.status === 'timeout' ? 'hl' : ''}"><td class="t">${time(a.createdAt)}</td><td><strong>${esc(a.agent)}</strong><br><span class="muted" style="font-size:12px">${esc(a.host)}</span></td>
+      <td><code>${esc(a.summary)}</code></td><td class="muted">${esc(a.ruleLabel || '—')}</td>
+      <td><span class="chip ${cls}">${label}</span><br><span class="muted" style="font-size:12px">${esc(a.decidedBy || '')}</span></td></tr>`;
+  }).join('') || `<tr><td colspan="5" class="empty">Rien encore. Lancez Claude Code dans le dossier de démo.</td></tr>`;
+
+  const latest = hosts.map((h) => s.inventory[h].scannedAt).sort().pop();
+  $('scanned').textContent = latest ? 'Dernière analyse à ' + time(latest) : '';
+  $('inv-rows').innerHTML = items.map((i) => `
+    <tr><td><strong>${esc(i.name)}</strong><br><span class="muted" style="font-size:12px">${esc(i.summary)}${hosts.length > 1 ? ' · ' + esc(i.host) : ''}</span>
+      ${i.risk !== 'ok' && i.why ? `<br><span style="font-size:13px">${esc(i.why)}</span>` : ''}</td>
+      <td><span class="indices">${[1, 2, 3, 4, 5, 6].map((n) => `<span class="${i.indices.includes(n) ? 'on' : ''}">${n}</span>`).join('')}</span></td>
+      <td class="muted">${esc(i.control)}</td>
+      <td><span class="chip ${CHIP[i.risk]}">${esc(i.label)}</span></td></tr>`).join('')
+    || `<tr><td colspan="4" class="empty">Aucun inventaire reçu. Lancez l’application Aether sur le Mac.</td></tr>`;
+
+  $('flow-rows').innerHTML = flows.map((f) => `
+    <tr><td><strong>${esc(f.program)}</strong></td><td>${esc(f.provider)}</td><td><code>${esc(f.remote)}</code><br><span class="muted" style="font-size:12px">${esc(f.hostname || '')}</span></td>
+    <td><span class="chip chip-pending">${esc(f.method)}</span></td></tr>`).join('')
+    || `<tr><td colspan="4" class="empty">Aucun échange vu lors de la dernière analyse.</td></tr>`;
+
+  $('rules').innerHTML = s.rules.map((r) => `
+    <div class="rule ${r.verdict === 'deny' ? 'deny' : ''}"><strong style="font-size:14px">${esc(r.label)}</strong>
+    <span class="muted" style="font-size:13px">${r.verdict === 'deny' ? 'Toujours bloquée' : 'Pause et validation sur le téléphone'}</span></div>`).join('');
+}
+
+async function refresh() {
+  try {
+    last = await api('/api/state');
+    $('error').innerHTML = '';
+    render(last);
+  } catch (e) {
+    $('error').innerHTML = `<p class="error">${esc(e.auth ? e.message : 'Serveur Aether injoignable.')}</p>`;
+  }
+}
+refresh();
+setInterval(refresh, 2000);
+</script>
+</body>
+</html>

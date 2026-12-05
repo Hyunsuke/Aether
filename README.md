@@ -5,6 +5,8 @@
 Sur les ordinateurs des salariés tournent ChatGPT, Claude, Grok, Copilot, parfois des modèles locaux comme Ollama, branchés aux fichiers, aux emails et au code de l'entreprise. Aether trouve chacune de ces IA, montre ce qu'elle fait, et l'arrête quand elle dépasse les limites.
 
 > Présentation du projet : https://claude.ai/artifact/LqDeWGzpPUTuoADTHshZWq
+>
+> **Tester le MVP sur son Mac : voir [TESTER.md](TESTER.md).** Code : `server/` (serveur, règles, console, page téléphone), `mac/` (application barre de menus et hook Claude Code, en Swift), `scripts/` (compilation, installation du hook, dossier de démo).
 
 Ce document distingue deux choses :
 
