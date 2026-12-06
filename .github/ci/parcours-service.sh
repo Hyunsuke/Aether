@@ -21,6 +21,16 @@ done
 [ "$(code_http "$B/health")" = 200 ] || echec "/health ne répond pas"
 echo "✓ pages et service servis à la même adresse"
 
+# Site public : les pages et ce qu'elles chargent, pas les fichiers internes (README, lexique).
+for chemin in /site/demo/ /site/scan/ /site/scan/resultat.html /ui/tokens.css /ui/components.css /ui/logo.svg; do
+  [ "$(code_http "$B$chemin")" = 200 ] || echec "$chemin ne répond pas"
+done
+[ "$(code_http "$B/scan")" = 308 ] || echec "/scan ne redirige pas vers /site/scan/"
+for chemin in /site/README.md /ui/README.md /ui/LEXIQUE.md; do
+  [ "$(code_http "$B$chemin")" = 404 ] || echec "$chemin est publié"
+done
+echo "✓ site public servi, fichiers internes non publiés"
+
 EMAIL="ci-$RANDOM@aether.example"
 curl -fsS -o /dev/null -X POST "$B/v1/auth/inscription" -H 'content-type: application/json' \
   -d "{\"nom\":\"Test CI\",\"email\":\"$EMAIL\",\"mot_de_passe\":\"un-mot-de-passe-solide\",\"organisation\":{\"nom\":\"Entreprise CI\",\"metier\":\"autre\",\"postes_prevus\":2}}"

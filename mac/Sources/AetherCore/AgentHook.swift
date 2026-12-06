@@ -8,11 +8,16 @@ public enum AgentHook: String {
     case cursor
     case codex
 
-    /// Lit `--agent <nom>` dans les arguments ; Claude Code par défaut.
-    public static func depuis(_ arguments: [String]) -> AgentHook {
-        guard let i = arguments.firstIndex(of: "--agent"), i + 1 < arguments.count else { return .claudeCode }
-        return AgentHook(rawValue: arguments[i + 1]) ?? .claudeCode
+    /// Lit `--agent <nom>` dans les arguments ; Claude Code sans l'option.
+    /// nil si l'option est là mais le nom inconnu ou absent (faute de frappe dans un hooks.json) :
+    /// le hook ne devine pas, il refuse (code 2, compris comme un refus par les trois agents).
+    public static func depuis(_ arguments: [String]) -> AgentHook? {
+        guard let i = arguments.firstIndex(of: "--agent") else { return .claudeCode }
+        guard i + 1 < arguments.count else { return nil }
+        return AgentHook(rawValue: arguments[i + 1])
     }
+
+    public static let noms = [AgentHook.claudeCode, .cursor, .codex].map(\.rawValue).joined(separator: ", ")
 
     /// Réponse « refusé » dans le format de l'agent.
     public func refus(_ raison: String) -> [String: Any] {

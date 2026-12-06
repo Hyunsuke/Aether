@@ -40,7 +40,12 @@ func finish(_ output: [String: Any]?) -> Never {
 }
 
 /// Agent servi : Claude Code par défaut, `--agent cursor` ou `--agent codex` (#19, #29).
-let agent = AgentHook.depuis(CommandLine.arguments)
+/// Nom inconnu (faute de frappe dans le hooks.json) : on ne devine pas le format de réponse, on refuse
+/// avec le code 2, que Claude Code, Cursor et Codex comprennent tous comme un refus.
+guard let agent = AgentHook.depuis(CommandLine.arguments) else {
+    FileHandle.standardError.write(Data("Aether : agent inconnu dans « --agent » (attendu : \(AgentHook.noms)). Action refusée par défaut.\n".utf8))
+    exit(2)
+}
 
 func deny(_ reason: String) -> Never {
     finish(agent.refus("Aether : \(reason)"))

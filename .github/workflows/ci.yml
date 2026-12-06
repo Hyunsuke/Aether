@@ -293,6 +293,14 @@ jobs:
           SORTIE="$(echo '{"tool_name":"Bash","tool_input":{"command":"ls"}}' | "$HOME/.aether/bin/aether-hook")"
           echo "$SORTIE"
           echo "$SORTIE" | grep -q '"permissionDecision":"deny"'
+          # Cursor : refus dans son propre format.
+          echo '{"tool_name":"Shell","tool_input":{"command":"ls"}}' | "$HOME/.aether/bin/aether-hook" --agent cursor | grep -q '"permission":"deny"'
+          # Nom d'agent inconnu (faute de frappe) : refus par le code 2, sans deviner le format.
+          set +e
+          echo '{}' | "$HOME/.aether/bin/aether-hook" --agent curser
+          CODE=$?
+          set -e
+          [ "$CODE" = 2 ]
       - name: L'inventaire tourne sans écran
         run: |
           export AETHER_HOME="$RUNNER_TEMP/vide"

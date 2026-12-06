@@ -21,8 +21,10 @@ COPY --from=construction /src/console/dist /srv/console
 COPY --from=construction /src/phone/dist /srv/telephone
 # Site public (démo de la facture, scan gratuit) : pages statiques, mêmes chemins que dans le dépôt
 # (/site/demo/, /site/scan/) pour que « ../../ui/ » marche aussi sur le Mac.
-COPY site /srv/pub/site
-COPY ui /srv/pub/ui
+# Seulement les pages et ce qu'elles chargent : pas les README ni le lexique, qui sont internes.
+COPY site/demo/index.html /srv/pub/site/demo/
+COPY site/scan/index.html site/scan/resultat.html /srv/pub/site/scan/
+COPY ui/tokens.css ui/components.css ui/logo.svg /srv/pub/ui/
 EXPOSE 6000
 
 # wget de busybox (et non fetch de Node) : le port 6000 passe.
