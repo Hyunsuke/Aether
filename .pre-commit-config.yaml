@@ -1,0 +1,135 @@
+# Vérifications locales avant chaque commit (et, pour les plus lentes, avant chaque push).
+#
+# Installation, une fois par clone :
+#   pipx install pre-commit        (ou : brew install pre-commit)
+#   pre-commit install             (installe les hooks pre-commit et pre-push)
+#
+# Lancer à la main sur ses fichiers modifiés : pre-commit run
+# La CI lance les mêmes vérifications sur les fichiers modifiés de la PR (.github/workflows/ci.yml).
+# Les hooks n'agissent que sur les fichiers qu'on touche : un fichier existant n'est corrigé que
+# quand quelqu'un le modifie.
+
+default_install_hook_types: [pre-commit, pre-push]
+# Tout tourne au commit, sur les fichiers du commit. Seule la compilation Swift tourne avant le push.
+# (Les hooks des dépôts externes déclarent aussi pre-push : « stages » le leur retire, sinon un push
+# vérifierait tous les fichiers envoyés, y compris ceux des autres.)
+default_stages: [pre-commit]
+minimum_pre_commit_version: "3.2.0"
+
+exclude: |
+  (?x)^(
+    .*/node_modules/.*|
+    .*/dist/.*|
+    mac/\.build/.*|
+    build/.*|
+    .*package-lock\.json
+  )$
+
+repos:
+  # ---------------------------------------------------------------- hygiène des fichiers
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+        stages: [pre-commit]
+        args: [--markdown-linebreak-ext=md]
+      - id: end-of-file-fixer
+        stages: [pre-commit]
+      - id: mixed-line-ending
+        stages: [pre-commit]
+        args: [--fix=lf]
+      - id: check-merge-conflict
+        stages: [pre-commit]
+      - id: check-yaml
+        stages: [pre-commit]
+      - id: check-json
+        stages: [pre-commit]
+      - id: check-added-large-files
+        stages: [pre-commit]
+        args: [--maxkb=1024]
+      - id: check-case-conflict
+        stages: [pre-commit]
+      - id: check-executables-have-shebangs
+        stages: [pre-commit]
+      - id: check-shebang-scripts-are-executable
+        stages: [pre-commit]
+      - id: detect-private-key
+        stages: [pre-commit]
+      # On passe par une PR, jamais de commit direct sur les branches partagées.
+      - id: no-commit-to-branch
+        stages: [pre-commit]
+        args: [--branch, main, --branch, maquetteTest]
+
+  # ---------------------------------------------------------------- secrets
+  # Clés Firebase, jetons, mots de passe : bloqués avant même d'être commités.
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+        stages: [pre-commit]
+        # pre-commit télécharge cette version de Go : rien à installer, même Go chez chacun.
+        language_version: 1.25.0
+
+  # ---------------------------------------------------------------- scripts et CI
+  - repo: https://github.com/shellcheck-py/shellcheck-py
+    rev: v0.11.0.1
+    hooks:
+      - id: shellcheck
+        stages: [pre-commit]
+
+  - repo: https://github.com/rhysd/actionlint
+    rev: v1.7.12
+    hooks:
+      - id: actionlint
+        stages: [pre-commit]
+        # pre-commit télécharge cette version de Go : rien à installer, même Go chez chacun.
+        language_version: 1.25.0
+
+  # ---------------------------------------------------------------- code du projet
+  # Rapides (moins de 5 s) : à chaque commit, seulement si le dossier concerné a changé.
+  - repo: local
+    hooks:
+      - id: backend-tests
+        name: backend · tests
+        entry: bash -c 'node --test backend/src/*/*.test.ts'
+        language: system
+        files: ^backend/
+        pass_filenames: false
+
+      - id: backend-types
+        name: backend · vérification des types
+        # Avec le service de Patrick (backend/package.json) : sa propre vérification ; sinon les modules seuls.
+        entry: bash -c 'if [ -f backend/package.json ]; then [ -d backend/node_modules ] || npm ci --prefix backend --silent; npm --prefix backend run --silent typecheck; else [ -d .github/ci/node_modules ] || npm ci --prefix .github/ci --silent; npx --prefix .github/ci tsc -p .github/ci/tsconfig.backend.json; fi'
+        language: system
+        files: ^(backend/.*\.ts|\.github/ci/.*)$
+        pass_filenames: false
+
+      - id: phone-types
+        name: phone · vérification des types
+        entry: bash -c '[ -d phone/node_modules ] || npm ci --prefix phone --silent; cd phone && npx tsc --noEmit'
+        language: system
+        files: ^phone/.*\.(ts|tsx)$
+        pass_filenames: false
+
+      - id: console-types
+        name: console · vérification des types
+        entry: bash -c '[ -d console/node_modules ] || npm ci --prefix console --silent; cd console && npx tsc --noEmit'
+        language: system
+        files: ^console/.*\.(ts|tsx)$
+        pass_filenames: false
+
+      - id: server-tests
+        name: server · tests
+        entry: bash -c 'cd server && node --test'
+        language: system
+        files: ^server/
+        pass_filenames: false
+
+      # Plus lent (compilation Swift) : seulement avant un push, et seulement sur Mac.
+      - id: swift-build
+        name: mac · compilation Swift
+        entry: bash -c 'command -v swift > /dev/null || { echo "Swift absent, compilation sautée (la CI la fera)."; exit 0; }; cd mac && swift build'
+        language: system
+        files: ^mac/
+        pass_filenames: false
+        stages: [pre-push]

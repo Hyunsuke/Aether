@@ -1,0 +1,36 @@
+# Serveur Aether sur une machine à vous, sur le port 6000, mis à jour tout seul à chaque release.
+# L'adresse publique (ex. https://aether.hyunsuke.fr) vient d'un tunnel qui tourne sur la machine
+# et l'envoie vers http://localhost:6000.
+#
+#   Le plus simple : distribution/mac-mini.sh. À la main, dans le dossier de ce fichier :
+#   docker compose up -d
+#
+# Mode d'emploi complet (Mac mini, tunnel, port 6000) : distribution/README.md
+services:
+  aether:
+    # AETHER_IMAGE : seulement pour essayer une autre image (la CI essaie celle qu'elle vient de construire).
+    image: ${AETHER_IMAGE:-ghcr.io/hyunsuke/aether-server:latest}
+    restart: unless-stopped
+    ports:
+      # http://localhost:6000 sur la machine : c'est là que le tunnel envoie l'adresse publique.
+      - "6000:6000"
+    volumes:
+      # Jeton, configuration et journal : gardés d'une version à l'autre.
+      - aether-donnees:/data
+    environment:
+      AETHER_DECISION_TIMEOUT: "45"
+      # AETHER_NTFY_TOPIC: "aether-un-nom-difficile-a-deviner"
+    labels:
+      - com.centurylinklabs.watchtower.enable=true
+
+  # Regarde toutes les 5 minutes si une nouvelle image est sortie, et relance le serveur avec.
+  # (containrrr/watchtower est archivé depuis 2025 : ceci est son successeur maintenu.)
+  watchtower:
+    image: nickfedor/watchtower:latest
+    restart: unless-stopped
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    command: --label-enable --interval 300 --cleanup
+
+volumes:
+  aether-donnees:
