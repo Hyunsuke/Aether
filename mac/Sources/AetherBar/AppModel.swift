@@ -16,6 +16,8 @@ final class AppModel: ObservableObject {
     @Published var config = AetherConfig.loadOuDefaut()
     @Published var enCours = false
     @Published var erreur: String?
+    /// App téléchargée lancée hors du dossier Applications : à y glisser pour finir l'installation.
+    @Published var aDeplacer = false
 
     enum Tab { case ai, flows }
 
@@ -23,6 +25,9 @@ final class AppModel: ObservableObject {
     private var commandTimer: Timer?
 
     init() {
+        // App téléchargée seule (sans install.sh) : hook, démarrage, mises à jour.
+        aDeplacer = InstallationApp.preparer() == .aDeplacer
+        if config.relie { ClaudeCode.brancherSiDemande() }
         refresh()
         scanTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.refresh() }

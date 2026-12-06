@@ -49,7 +49,9 @@ Dès que le Mac est relié, Claude Code passe par Aether. Toutes les 6 heures, l
 | Une version précise | `--version v2026.12.06-12` |
 | Tout retirer | `--desinstaller` (le dirigeant est prévenu : « Aether arrêté ») |
 
-Pourquoi `curl` et pas un lien de téléchargement : sans compte Apple Developer, l'application n'est pas notarisée par Apple. Téléchargée par un navigateur, macOS la bloque (« Apple n'a pas pu vérifier… ») ; téléchargée par `curl`, elle s'ouvre normalement. Avec un compte Apple Developer (99 $ par an), la release pourrait la signer et la notariser, et ce détour ne serait plus nécessaire.
+**Sans Terminal** : la page d'invitation et la console proposent aussi de télécharger l'app (`Aether.zip` de la release, le hook est dedans). On la glisse dans Applications, on l'autorise une fois (**Réglages Système → Confidentialité et sécurité → Ouvrir quand même**), puis **Relier ce Mac** (lien `aether://rejoindre?code=…`) ou le code dans le menu. Au premier lancement, l'app fait ce que fait `install.sh` : hook, Claude Code dès que le Mac est relié, démarrage à l'ouverture de session, mises à jour. Lancée depuis Téléchargements, elle demande d'être glissée dans Applications.
+
+Pourquoi `curl` reste le plus simple : sans compte Apple Developer, l'application n'est pas notarisée par Apple. Téléchargée par un navigateur, macOS la bloque (« Apple n'a pas pu vérifier… ») ; téléchargée par `curl`, elle s'ouvre normalement. Avec un compte Apple Developer (99 $ par an), la release pourrait la signer et la notariser, et ce détour ne serait plus nécessaire.
 
 ### Qui peut arrêter Aether
 

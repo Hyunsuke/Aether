@@ -34,6 +34,11 @@ struct AetherBarApp: App {
             FileHandle.standardOutput.write(Data("\n".utf8))
             exit(0)
         }
+        // « AetherBar --preparer » : l'installation que fait l'app téléchargée seule, sans écran (essais, CI).
+        if CommandLine.arguments.contains("--preparer") {
+            print(InstallationApp.preparer() == .aDeplacer ? "a_deplacer" : "pret")
+            exit(0)
+        }
         _model = StateObject(wrappedValue: AppModel())
     }
     var body: some Scene {

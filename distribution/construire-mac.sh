@@ -1,7 +1,9 @@
 #!/bin/bash
-# Fabrique l'archive de release Aether-mac.zip : Aether.app et aether-hook, universels (Mac Intel et Apple).
+# Fabrique les archives de release, universelles (Mac Intel et Apple) :
+#   Aether-mac.zip  Aether.app et aether-hook, pour install.sh
+#   Aether.zip      Aether.app seule (le hook est dedans), à télécharger depuis un navigateur
 #
-#   distribution/construire-mac.sh [version]   → build/release/ : Aether-mac.zip, install.sh, SHA256SUMS
+#   distribution/construire-mac.sh [version]   → build/release/ : Aether-mac.zip, Aether.zip, install.sh, SHA256SUMS
 #
 # AETHER_SERVEUR (facultatif) : adresse du serveur par défaut inscrite dans install.sh,
 # pour que « curl … | bash -s -- --jeton … » suffise.
@@ -30,6 +32,7 @@ BIN_AUTRE="$(cd "$ROOT/mac" && swift build -c release --arch "$autre" --show-bin
 lipo -create "$APP/Contents/MacOS/AetherBar" "$BIN_AUTRE/AetherBar" -output "$TRAVAIL/AetherBar"
 lipo -create "$HOOK" "$BIN_AUTRE/aether-hook" -output "$TRAVAIL/aether-hook"
 mv "$TRAVAIL/AetherBar" "$APP/Contents/MacOS/AetherBar"
+cp "$TRAVAIL/aether-hook" "$APP/Contents/MacOS/aether-hook"
 
 # Numéro de version visible dans « À propos » et lu par la mise à jour.
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${VERSION#v}" "$APP/Contents/Info.plist"
@@ -40,8 +43,10 @@ if [ -n "${AETHER_SERVEUR:-}" ]; then
 fi
 
 # Signature ad hoc (sans compte Apple Developer) : obligatoire pour les Mac Apple.
-codesign --force --sign - "$APP"
+# Le hook d'abord : la signature de l'app couvre ce qu'elle contient.
 codesign --force --sign - "$TRAVAIL/aether-hook"
+codesign --force --sign - "$APP/Contents/MacOS/aether-hook"
+codesign --force --sign - "$APP"
 
 rm -rf "$SORTIE"
 mkdir -p "$SORTIE/archive"
@@ -49,8 +54,9 @@ ditto "$APP" "$SORTIE/archive/Aether.app"
 cp "$TRAVAIL/aether-hook" "$SORTIE/archive/aether-hook"
 (cd "$SORTIE/archive" && ditto -c -k . "$SORTIE/Aether-mac.zip")
 rm -rf "$SORTIE/archive"
+(cd "$(dirname "$APP")" && ditto -c -k --keepParent Aether.app "$SORTIE/Aether.zip")
 sed "s#__AETHER_SERVEUR_PAR_DEFAUT__#${AETHER_SERVEUR:-}#" "$ROOT/distribution/install.sh" > "$SORTIE/install.sh"
 chmod 755 "$SORTIE/install.sh"
-(cd "$SORTIE" && shasum -a 256 Aether-mac.zip install.sh > SHA256SUMS)
+(cd "$SORTIE" && shasum -a 256 Aether-mac.zip Aether.zip install.sh > SHA256SUMS)
 
 echo "✓ $SORTIE/Aether-mac.zip ($(lipo -archs "$APP/Contents/MacOS/AetherBar"), version ${VERSION#v})"

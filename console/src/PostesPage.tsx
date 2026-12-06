@@ -41,6 +41,7 @@ export function PostesPage({ token, organisation, emailCompte, onPersonAdded }: 
   const [vacationChoice, setVacationChoice] = useState<Record<string, string>>({});
   const [link, setLink] = useState<LienInstallation | null>(null);
   const [linkTarget, setLinkTarget] = useState('');
+  const [linkEmailSent, setLinkEmailSent] = useState(false);
   const [retireTarget, setRetireTarget] = useState<Poste | null>(null);
   const [retireError, setRetireError] = useState('');
   const [awaitingSignals, setAwaitingSignals] = useState<SignalsAwaited>(() => readSignalsAwaited(localStorage, organisation.id));
@@ -102,6 +103,8 @@ export function PostesPage({ token, organisation, emailCompte, onPersonAdded }: 
       setName('');
       setEmail('');
       setShowAdd(false);
+      // Proposer tout de suite l'installation sur son Mac : lien, commande Terminal ou app à télécharger.
+      await prepareLink(created.nom, created.invitation_envoyee);
       setFeedback(messageAjout(created.nom, created.role, created.invitation_envoyee));
     } catch (cause) { addedEmails.current.delete(enteredEmail); setActionError(errorText(cause)); }
     finally { setBusyPerson(false); }
@@ -193,7 +196,7 @@ export function PostesPage({ token, organisation, emailCompte, onPersonAdded }: 
     finally { busyPosteRef.current = null; setBusyPoste(null); }
   }
 
-  async function prepareLink(personName = '') {
+  async function prepareLink(personName = '', emailSent = false) {
     setBusyLink(true);
     setActionError('');
     setFeedback('');
@@ -203,7 +206,8 @@ export function PostesPage({ token, organisation, emailCompte, onPersonAdded }: 
       const prepared = await api.lienInstallation(token, organisation.id);
       setLink(prepared);
       setLinkTarget(personName);
-      setFeedback("Lien d'invitation prêt : voir « Installer Aether sur un Mac ».");
+      setLinkEmailSent(emailSent);
+      if (!emailSent) setFeedback("Lien d'invitation prêt : voir « Installer Aether sur un Mac ».");
       window.setTimeout(() => document.getElementById('installer-un-mac')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0);
     } catch (cause) { setActionError(errorText(cause)); }
     finally { setBusyLink(false); }
@@ -224,7 +228,7 @@ export function PostesPage({ token, organisation, emailCompte, onPersonAdded }: 
       <p>Un salarié, un associé, ou votre prestataire pour tous les postes : préparez un lien d'invitation. Le Mac rejoint directement votre entreprise, sans compte ni mot de passe.</p>
       <button className="ae-bouton ae-bouton--principal" type="button" disabled={busyLink} onClick={() => { void prepareLink(); }}>{busyLink ? 'Préparation…' : 'Préparer un lien'}</button>
     </div>
-    {link && <CodeInstallation lien={link} pour={linkTarget || undefined} />}
+    {link && <CodeInstallation lien={link} pour={linkTarget || undefined} emailEnvoye={linkEmailSent} />}
   </section>;
 
   return <div className="computers-page">

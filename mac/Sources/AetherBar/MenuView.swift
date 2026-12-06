@@ -8,6 +8,14 @@ struct MenuView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
+            if model.aDeplacer {
+                // App téléchargée lancée depuis Téléchargements : elle ne peut ni démarrer seule ni se mettre à jour.
+                Text("Pour finir l’installation : quittez Aether, glissez-le dans le dossier Applications, puis rouvrez-le.")
+                    .font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.nuit)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color(red: 1, green: 0.89, blue: 0.89))
+            }
             if !model.relie {
                 RelierView()
             } else if let f = model.selected {

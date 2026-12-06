@@ -40,6 +40,8 @@ export function EquipePage({ token, organisation, dirigeant }: { token: string; 
   const [mode, setMode] = useState<Mode>('prestataire');
   const [effectif, setEffectif] = useState<'moins-50' | '50-plus'>('moins-50');
   const [link, setLink] = useState<LienInstallation | null>(null);
+  // Après l'ajout d'un salarié : de quoi installer Aether sur son Mac, tout de suite.
+  const [ajoute, setAjoute] = useState<{ lien: LienInstallation; nom: string; envoye: boolean } | null>(null);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [providerName, setProviderName] = useState('');
@@ -117,6 +119,11 @@ export function EquipePage({ token, organisation, dirigeant }: { token: string; 
       } : current);
       if (role === 'salarie') { setName(''); setEmail(''); }
       else { setProviderName(''); setProviderEmail(''); }
+      if (role === 'salarie') {
+        setAjoute(null);
+        const lien = await api.lienInstallation(token, organisation.id).catch(() => null);
+        if (lien) setAjoute({ lien, nom: enteredName, envoye: created.invitation_envoyee });
+      }
       setFeedback(messageAjout(enteredName, role, created.invitation_envoyee));
     } catch (cause) { addedEmails.current.delete(enteredEmail); setActionError(errorText(cause)); }
     finally { setBusy(false); }
@@ -170,7 +177,7 @@ export function EquipePage({ token, organisation, dirigeant }: { token: string; 
       <div className="ae-carte team-members"><div className="team-members__heading"><h4 className="ae-titre">Lecture de la note</h4><button className="ae-bouton ae-bouton--discret" type="button" disabled={loading} onClick={() => setRefresh((value) => value + 1)}>{loading ? 'Actualisation…' : 'Actualiser'}</button></div>{employees.length ? <ul>{employees.map((person) => <li key={person.id}><span><strong>{person.nom}</strong><small>{person.email}</small></span><span className={`ae-statut ${person.note_lue_le ? 'ae-statut--ok' : 'ae-statut--a-regarder'}`}>{person.note_lue_le ? `Lue le ${dateLabel(person.note_lue_le)}` : 'Lecture en attente'}</span></li>)}</ul> : <p>Aucun salarié n'a encore été ajouté.</p>}</div>
     </section>
 
-    <section className="team-section" aria-labelledby="team-add-title"><div className="team-section-heading"><div><p className="ae-surtitre">L'équipe</p><h3 id="team-add-title" className="ae-titre">Ajouter une personne</h3></div></div><div className="ae-carte"><p>Ajoutez les personnes qui doivent recevoir la note et installer Aether.</p><form className="team-form" onSubmit={(event) => { void addPerson(event, 'salarie'); }}><label>Nom<input required autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} /></label><label>Adresse e-mail professionnelle<input type="email" required autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} /></label><button className="ae-bouton ae-bouton--principal" type="submit" disabled={busy}>{busy ? 'Ajout…' : 'Ajouter cette personne'}</button></form></div></section>
+    <section className="team-section" aria-labelledby="team-add-title"><div className="team-section-heading"><div><p className="ae-surtitre">L'équipe</p><h3 id="team-add-title" className="ae-titre">Ajouter une personne</h3></div></div><div className="ae-carte"><p>Ajoutez les personnes qui doivent recevoir la note et installer Aether.</p><form className="team-form" onSubmit={(event) => { void addPerson(event, 'salarie'); }}><label>Nom<input required autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} /></label><label>Adresse e-mail professionnelle<input type="email" required autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} /></label><button className="ae-bouton ae-bouton--principal" type="submit" disabled={busy}>{busy ? 'Ajout…' : 'Ajouter cette personne'}</button></form>{ajoute && <CodeInstallation lien={ajoute.lien} pour={ajoute.nom} emailEnvoye={ajoute.envoye} />}</div></section>
 
     <section className="team-section" aria-labelledby="team-computers-title"><div className="team-section-heading"><div><p className="ae-surtitre">Installations remontées</p><h3 id="team-computers-title" className="ae-titre">Les ordinateurs de l'entreprise</h3></div><button className="ae-bouton ae-bouton--discret" type="button" disabled={loading} onClick={() => setRefresh((value) => value + 1)}>{loading ? 'Actualisation…' : 'Actualiser'}</button></div><div className="ae-carte team-computers">{data.postes.length ? <ul>{data.postes.map((poste) => { const status = posteStatus(poste, awaitingSignals[poste.id]); return <li key={poste.id}><span><strong>{poste.nom}</strong><small>{poste.personne?.nom ?? 'Utilisateur non attribué'} · {status.detail}</small></span><span className={`ae-statut ${status.className}`}>{status.label}</span></li>; })}</ul> : <p>Aucun ordinateur n'est encore installé.</p>}</div></section>
   </div>;
