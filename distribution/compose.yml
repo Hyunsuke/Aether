@@ -40,6 +40,8 @@ services:
       PHONE_URL: ${AETHER_URL:-https://aether.hyunsuke.fr}/telephone
       BREVO_API_KEY: ${BREVO_API_KEY:-}
       EMAIL_EXPEDITEUR: ${EMAIL_EXPEDITEUR:-}
+      # Qui envoie les notifications push (mailto: ou https:). Vide : l'adresse publique du service.
+      VAPID_SUJET: ${VAPID_SUJET:-}
       # 1 : crée l'entreprise de démonstration (Cabinet Morel) au démarrage.
       AETHER_DEMO: ${AETHER_DEMO:-0}
     volumes:
