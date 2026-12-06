@@ -75,9 +75,13 @@ export function creerApi(base: string, jeton: () => string | null, fetchFn: type
   const org = (id: string) => `organisation_id=${encodeURIComponent(id)}`;
 
   return {
-    /** Connexion : email et mot de passe, puis attente de « C'est moi ». Renvoie le jeton de session. */
+    /** Connexion : email et mot de passe, puis attente de « C'est moi » si le service la demande. Renvoie le jeton de session. */
     async connexion(email: string, mot_de_passe: string, opts: { pas_ms?: number; max_ms?: number } = {}): Promise<string> {
-      const d = await appel<{ etat: string; demande_id: string }>('POST', '/v1/auth/connexion', { email, mot_de_passe });
+      const d = await appel<{ etat: string; demande_id?: string; jeton?: string }>('POST', '/v1/auth/connexion', { email, mot_de_passe });
+      // Première connexion, ou « C'est moi » coupé côté service : la session est ouverte tout de suite.
+      if (d.etat === 'ouverte' && d.jeton) return d.jeton;
+      // Ni session ni demande à attendre : réponse inattendue, on n'interroge pas « /connexion/undefined ».
+      if (!d.demande_id) throw new ErreurApi(502, 'Réponse inattendue du service. Réessayez dans un instant.');
       const fin = Date.now() + (opts.max_ms ?? 120_000);
       while (Date.now() < fin) {
         const r = await appel<{ etat: string; jeton?: string }>('GET', `/v1/auth/connexion/${d.demande_id}`);
