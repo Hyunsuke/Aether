@@ -18,6 +18,11 @@ npm run typecheck
 
 Variables : `DATABASE_URL` (défaut : la base docker locale), `PORT` (défaut 4900), `CONSOLE_URL` (adresse de la console, pour les liens d'installation), `NODE_ENV=production` pour les journaux.
 
+Sécurité, en production (`NODE_ENV=production`) :
+- `AETHER_DEMO=1` crée les données de démo au démarrage. Sans elle, pas de démo : son mot de passe (`demo-demo-demo`) est public.
+- `TRUST_PROXY=1` derrière un proxy (Render, tunnel Cloudflare) : les limites d'essais (connexion, enrôlement) comptent alors par adresse du client et non du proxy. Sans proxy, ne pas la mettre.
+- TLS vers Postgres partout, sauf sur cette machine (`localhost`) ou si l'URL contient `sslmode=disable` (Postgres dans un conteneur voisin).
+
 ## Ce qui existe
 
 | Route | Accès |
@@ -72,5 +77,5 @@ Sans `BREVO_API_KEY`, rien ne part : les emails sont affichés dans le terminal.
    - Branch : `maquetteTest` ; Root Directory : `backend`
    - Runtime : Node ; Build Command : `npm ci --omit=dev` ; Start Command : `npm start`
    - Health Check Path : `/health`
-   - Variables : `DATABASE_URL` et `DATABASE_URL_UNPOOLED` (les valeurs de `.env.local`), `NODE_ENV` = `production`, `CONSOLE_URL` = adresse de la console, `BREVO_API_KEY` et `EMAIL_EXPEDITEUR`, puis `CONFIRMATION_TELEPHONE` = `1` quand la page téléphone de confirmation de connexion existera (sans elle, ne pas la mettre)
+   - Variables : `DATABASE_URL` et `DATABASE_URL_UNPOOLED` (les valeurs de `.env.local`), `NODE_ENV` = `production`, `AETHER_DEMO` = `1` (pour garder la démo), `TRUST_PROXY` = `1`, `CONSOLE_URL` = adresse de la console, `BREVO_API_KEY` et `EMAIL_EXPEDITEUR`, puis `CONFIRMATION_TELEPHONE` = `1` quand la page téléphone de confirmation de connexion existera (sans elle, ne pas la mettre)
 2. Le service s'endort après 15 minutes sans requête : ouvrir `/health` avant chaque démo (premier appel ≈ 50 s).

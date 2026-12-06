@@ -119,6 +119,7 @@ paths:
                       demande_id: { type: string }
                       lieu: { type: string, example: Lyon · Mac · à l'instant }
         '401': { description: Email ou mot de passe incorrect }
+        '429': { description: Plus de 10 essais pour cet email (ou 100 depuis cette adresse) en 15 minutes }
   /v1/auth/connexion/{demande_id}:
     get:
       tags: [Comptes]
@@ -292,6 +293,7 @@ paths:
     post:
       tags: [Postes]
       summary: Créer un lien d'installation pour l'organisation
+      description: Réservé au dirigeant, à l'associé et au prestataire qui peut décider. Un salarié reçoit 403.
       parameters: [ { $ref: '#/components/parameters/OrganisationId' } ]
       responses:
         '201':
@@ -301,7 +303,7 @@ paths:
               schema:
                 type: object
                 properties:
-                  code_installation: { type: string, example: MOREL-7K2Q }
+                  code_installation: { type: string, example: MOREL-7K2QX9AB }
                   url: { type: string }
                   expire_le: { type: string, format: date-time }
   /v1/postes/enrolement:
@@ -332,6 +334,7 @@ paths:
                   poste_id: { type: string }
                   jeton: { type: string }
         '404': { description: Code inconnu ou expiré }
+        '429': { description: Plus de 30 essais depuis cette adresse en 15 minutes }
   /v1/postes:
     get:
       tags: [Postes]
@@ -635,6 +638,7 @@ paths:
                 keys: { type: object, properties: { p256dh: { type: string }, auth: { type: string } } }
       responses:
         '201': { description: Abonné }
+        '400': { description: Adresse qui n'est pas celle d'un service de notification des navigateurs (Google, Apple, Mozilla, Microsoft) }
   /v1/notifications/cle-publique:
     get:
       tags: [Notifications]

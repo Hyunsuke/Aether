@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
 import { canAccess, orgQuery, peutDecider, sha256, type Personne } from './auth.ts';
 import { db } from './db.ts';
+import { depasse, QUINZE_MIN, TROP_D_ESSAIS } from './limite.ts';
 import type { EvenementPoste, PosteSuivi } from './decisions/cas-limites.ts';
 import { cas, CONSOLE_URL } from './services.ts';
 
@@ -11,11 +12,12 @@ const COMMANDES = ['arreter_programme', 'corriger', 'retirer_ia', 'couper_tout',
 // No 0/O or 1/I/L: the code is read aloud and typed by hand.
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
-// "Cabinet Morel Expertise" -> "MOREL-7K2QX9": a readable prefix plus 6 random characters.
+// "Cabinet Morel Expertise" -> "MOREL-7K2QX9AB": a readable prefix plus 8 random characters
+// (31^8, about 850 billion codes: with the enrolment rate limit, not guessable in 7 days).
 export function codeInstallation(nomOrganisation: string) {
   const mots = nomOrganisation.normalize('NFD').replace(/[^A-Za-z ]/g, '').toUpperCase().split(' ').filter((m) => m.length > 2);
   const prefixe = (mots.find((m) => !['CABINET', 'AGENCE', 'SOCIETE'].includes(m)) ?? mots[0] ?? 'AETHER').slice(0, 8);
-  return `${prefixe}-${Array.from({ length: 6 }, () => ALPHABET[randomInt(ALPHABET.length)]).join('')}`;
+  return `${prefixe}-${Array.from({ length: 8 }, () => ALPHABET[randomInt(ALPHABET.length)]).join('')}`;
 }
 
 const POSTE_SELECT = `
@@ -113,6 +115,8 @@ export function postesRoutes(app: FastifyInstance) {
   app.post<{ Querystring: { organisation_id: string } }>('/v1/postes/liens-installation', { schema: { querystring: orgQuery } }, async (req, reply) => {
     const orgId = req.query.organisation_id;
     if (!(await canAccess(req.personne!, orgId))) return reply.code(403).send({ erreur: 'Organisation non accessible' });
+    // A link lets any Mac join the organisation: employees do not hand them out.
+    if (!(await peutDecider(req.personne!, orgId))) return reply.code(403).send({ erreur: 'Seuls le dirigeant ou le prestataire peuvent créer un lien d’installation.' });
     return reply.code(201).send(await creerLienInstallation(orgId, req.personne!.id));
   });
 
@@ -228,6 +232,8 @@ export function postesRoutes(app: FastifyInstance) {
     },
     async (req, reply) => {
       const b = req.body;
+      // A whole team enrols from one office address: 30 tries per 15 minutes is plenty, and stops guessing codes.
+      if (depasse(`enrolement:${req.ip}`, 30, QUINZE_MIN)) return reply.code(429).send(TROP_D_ESSAIS);
       const lien = await db.query('SELECT organisation_id FROM liens_installation WHERE code = $1 AND expire_le > now()', [b.code_installation.trim().toUpperCase()]);
       if (!lien.rowCount) return reply.code(404).send({ erreur: 'Code inconnu ou expiré' });
       // The token is shown once; only its hash is stored.

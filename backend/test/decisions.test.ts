@@ -108,7 +108,11 @@ test('Aether stopped and unknown AI: edge cases run after the events land', asyn
 });
 
 test('phone subscription: same endpoint replaced, VAPID key 503 when not configured', async () => {
-  const abo = { endpoint: 'https://push.example/abc', keys: { p256dh: 'p', auth: 'a' } };
+  // Only the browsers' push services: anything else could make the service call an internal address.
+  for (const endpoint of ['https://push.example/abc', 'https://169.254.169.254/latest', 'https://fcm.googleapis.com:8443/x', 'http://fcm.googleapis.com/x', 'https://fcm.googleapis.com.evil.example/x']) {
+    assert.equal((await app.inject({ method: 'POST', url: '/v1/notifications/abonnements', headers: claire.headers, payload: { endpoint, keys: { p256dh: 'p', auth: 'a' } } })).statusCode, 400, endpoint);
+  }
+  const abo = { endpoint: 'https://fcm.googleapis.com/fcm/send/abc', keys: { p256dh: 'p', auth: 'a' } };
   for (let i = 0; i < 2; i++) assert.equal((await app.inject({ method: 'POST', url: '/v1/notifications/abonnements', headers: claire.headers, payload: abo })).statusCode, 201);
   const { appareils_notification } = (await db.query('SELECT appareils_notification FROM personnes WHERE id = $1', [claire.id])).rows[0];
   assert.equal(appareils_notification.length, 1);

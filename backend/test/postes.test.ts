@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { buildApp, db, org, personne } from './helpers.ts';
 import { codeInstallation } from '../src/postes.ts';
+import { oublierEssais } from '../src/limite.ts';
 
 const app = buildApp();
 after(async () => { await app.close(); await db.end(); });
@@ -25,7 +26,7 @@ const envoyer = (p: { headers: Record<string, string> }, evenements: object[]) =
 const postes = async () => (await app.inject({ url: `/v1/postes?organisation_id=${morel}`, headers: claire.headers })).json();
 
 test('install code is readable', () => {
-  assert.match(codeInstallation('Cabinet Morel Expertise'), /^MOREL-[A-HJKMNP-Z2-9]{6}$/);
+  assert.match(codeInstallation('Cabinet Morel Expertise'), /^MOREL-[A-HJKMNP-Z2-9]{8}$/);
   assert.match(codeInstallation('Él'), /^AETHER-/);
 });
 
@@ -34,6 +35,9 @@ test('install link: only for an accessible organisation; enrollment needs a vali
   assert.equal(r.statusCode, 201);
   assert.ok(r.json().url.endsWith(`/installer?code=${r.json().code_installation}`));
   assert.equal((await app.inject({ method: 'POST', url: `/v1/postes/liens-installation?organisation_id=${morel}`, headers: autre.headers })).statusCode, 403);
+  // An employee cannot hand out install links.
+  const salarie = await personne(morel, 'salarie');
+  assert.equal((await app.inject({ method: 'POST', url: `/v1/postes/liens-installation?organisation_id=${morel}`, headers: salarie.headers })).statusCode, 403);
   assert.equal((await app.inject({ method: 'POST', url: '/v1/postes/enrolement', payload: { code_installation: 'MOREL-FAUX00', nom: 'X', systeme: 'macOS' } })).statusCode, 404);
   await db.query("UPDATE liens_installation SET expire_le = now() WHERE code = $1", [r.json().code_installation]);
   assert.equal((await app.inject({ method: 'POST', url: '/v1/postes/enrolement', payload: { code_installation: r.json().code_installation, nom: 'X', systeme: 'macOS' } })).statusCode, 404);
@@ -124,4 +128,12 @@ test('patch: leave, user change, retire revokes the token', async () => {
   assert.equal((await app.inject({ method: 'PATCH', url, headers: autre.headers, payload: { retirer: true } })).statusCode, 404);
   assert.equal((await app.inject({ method: 'PATCH', url, headers: claire.headers, payload: { retirer: true } })).json().etat, 'retire');
   assert.equal((await envoyer(p, [ev('poste.signal', {})])).statusCode, 401);
+});
+
+test('enrolment: 30 tries per address every 15 minutes, then 429', async () => {
+  oublierEssais();
+  const essai = () => app.inject({ method: 'POST', url: '/v1/postes/enrolement', payload: { code_installation: 'MOREL-DEVINE00', nom: 'X', systeme: 'macOS' } });
+  for (let i = 0; i < 30; i++) assert.equal((await essai()).statusCode, 404);
+  assert.equal((await essai()).statusCode, 429);
+  oublierEssais();
 });

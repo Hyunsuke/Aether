@@ -152,8 +152,13 @@ export async function reinitialiserDemo(maintenant = Date.now()) {
   }
 }
 
-/** At start-up: create the demo once if it is missing (Render has no shell to run npm run demo). */
+/**
+ * At start-up: create the demo once if it is missing (Render has no shell to run npm run demo).
+ * Its password is public, so a real service starts without it: AETHER_DEMO=1 asks for it.
+ * Outside production (local development) it is always there.
+ */
 export async function demoSiAbsente() {
+  if (process.env.NODE_ENV === 'production' && process.env.AETHER_DEMO !== '1') return;
   if (!(await db.query('SELECT 1 FROM organisations WHERE id = $1', [DEMO.morel])).rowCount) await reinitialiserDemo();
 }
 

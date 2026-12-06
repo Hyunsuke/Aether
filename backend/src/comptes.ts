@@ -4,6 +4,7 @@ import { randomBytes, randomInt, scrypt, timingSafeEqual, type BinaryLike, type 
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { PERSONNE_COLS, sha256 } from './auth.ts';
 import { db } from './db.ts';
+import { depasse, QUINZE_MIN, TROP_D_ESSAIS } from './limite.ts';
 import { notifications, PHONE_URL } from './services.ts';
 import { codeVerification, envoyerEmail } from './emails.ts';
 
@@ -164,7 +165,10 @@ export function comptesRoutes(app: FastifyInstance) {
       },
     },
     async (req, reply: FastifyReply) => {
-      // shortcut: no rate limit on wrong passwords in the demo; add one before any real use.
+      // 10 tries per email and 100 per address every 15 minutes: enough for typos, too few to guess.
+      const parEmail = depasse(`connexion:${req.body.email.toLowerCase()}`, 10, QUINZE_MIN);
+      const parAdresse = depasse(`connexion-ip:${req.ip}`, 100, QUINZE_MIN);
+      if (parEmail || parAdresse) return reply.code(429).send(TROP_D_ESSAIS);
       const { rows } = await db.query(
         'SELECT id, organisation_id, email, mot_de_passe_hash, email_verifie_le, appareils_notification FROM personnes WHERE lower(email) = lower($1) AND mot_de_passe_hash IS NOT NULL AND partie_le IS NULL',
         [req.body.email],

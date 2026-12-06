@@ -7,11 +7,14 @@ import { CONSOLE_URL } from './services.ts';
 import { accesPrestataire, envoiPermis, envoyerEmail, invitationSalarie } from './emails.ts';
 import { comptesRoutes } from './comptes.ts';
 import { db } from './db.ts';
+import { depasse, QUINZE_MIN, TROP_D_ESSAIS } from './limite.ts';
 
 const ROLES = ['dirigeant', 'associe', 'prestataire', 'salarie'];
 
 export function buildApp() {
-  const app = Fastify({ logger: process.env.NODE_ENV === 'production' });
+  // Behind a proxy (Render, Cloudflare tunnel), TRUST_PROXY=1 makes req.ip the client's address,
+  // which the rate limits count by. Without a proxy, leave it unset: the header could be forged.
+  const app = Fastify({ logger: process.env.NODE_ENV === 'production', trustProxy: process.env.TRUST_PROXY === '1' });
   // Bearer tokens, no cookies: reflecting the origin is safe.
   app.register(cors, { origin: true });
   app.decorateRequest('personne', null);
@@ -233,6 +236,7 @@ export function buildApp() {
       },
     },
     async (req, reply) => {
+      if (depasse(`note-lue:${req.ip}`, 60, QUINZE_MIN)) return reply.code(429).send(TROP_D_ESSAIS);
       const { rowCount } = await db.query(
         'UPDATE personnes SET note_lue_le = coalesce(note_lue_le, now()) WHERE id = $1 AND note_code = $2',
         [req.params.personne_id, req.query.code],

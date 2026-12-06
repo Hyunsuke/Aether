@@ -13,6 +13,18 @@ import { cas, circuit, clePubliqueVapid, magasin } from './services.ts';
 const uuid = { type: 'string', format: 'uuid' } as const;
 const PAGE = 50;
 
+// Web Push services of Chrome/Android, Safari/iOS, Firefox and Edge. Anything else is refused, so a
+// subscription cannot make the service call an internal address (SSRF).
+const SERVICES_PUSH = [/^fcm\.googleapis\.com$/, /^([a-z0-9-]+\.)*push\.apple\.com$/, /^([a-z0-9-]+\.)*push\.services\.mozilla\.com$/, /^([a-z0-9-]+\.)*notify\.windows\.com$/];
+export function serviceDePush(endpoint: string) {
+  try {
+    const u = new URL(endpoint);
+    return u.protocol === 'https:' && u.port === '' && SERVICES_PUSH.some((r) => r.test(u.hostname));
+  } catch {
+    return false;
+  }
+}
+
 const refuse = (reply: FastifyReply) => reply.code(403).send({ erreur: 'Organisation non accessible' });
 const seulDecideur = (reply: FastifyReply) => reply.code(403).send({ erreur: 'Seuls le dirigeant ou le prestataire peuvent le faire.' });
 
@@ -343,7 +355,7 @@ export function actionsRoutes(app: FastifyInstance) {
 
   // Only a demo organisation, by someone who sees it. Erases the session's real history too.
   app.post<{ Querystring: { organisation_id: string } }>('/v1/demo/reinitialiser', { schema: { querystring: orgQuery } }, async (req, reply) => {
-    if (!(await canAccess(req.personne!, req.query.organisation_id))) return refuse(reply);
+    if (!(await peutDecider(req.personne!, req.query.organisation_id))) return refuse(reply);
     const { rows } = await db.query('SELECT demo FROM organisations WHERE id = $1', [req.query.organisation_id]);
     if (!rows[0]?.demo) return reply.code(403).send({ erreur: 'Seule une organisation de démo peut être remise à zéro.' });
     await reinitialiserDemo();
@@ -378,6 +390,8 @@ export function actionsRoutes(app: FastifyInstance) {
       },
     },
     async (req, reply) => {
+      // The service later POSTs to this address: only the browsers' push services, never an internal one.
+      if (!serviceDePush(req.body.endpoint)) return reply.code(400).send({ erreur: 'Adresse de notification inconnue' });
       const abo = { endpoint: req.body.endpoint, keys: { p256dh: req.body.keys.p256dh, auth: req.body.keys.auth } };
       // Same endpoint again (the phone re-subscribes): replace it. shortcut: no cap on phones per person, add one if abused.
       await db.query(

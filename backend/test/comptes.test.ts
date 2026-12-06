@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { buildApp, db } from './helpers.ts';
 import { envoyes } from '../src/emails.ts';
 import { hacherMotDePasse, verifierMotDePasse } from '../src/comptes.ts';
+import { oublierEssais } from '../src/limite.ts';
 
 const app = buildApp();
 after(async () => { await app.close(); await db.end(); });
@@ -105,4 +106,12 @@ test('logout closes the session', async () => {
   const s = await compteVerifie('fin@martin.example');
   assert.equal((await post('/v1/auth/deconnexion', undefined, bearer(s.jeton))).statusCode, 204);
   assert.equal((await app.inject({ url: '/v1/moi', headers: bearer(s.jeton) })).statusCode, 401);
+});
+
+test('login: 10 tries per email every 15 minutes, then 429 even with the right password', async () => {
+  oublierEssais();
+  await compteVerifie('lea@martin.example');
+  for (let i = 0; i < 10; i++) assert.equal((await post('/v1/auth/connexion', { email: 'lea@martin.example', mot_de_passe: 'mauvais-mot-de-passe' })).statusCode, 401);
+  assert.equal((await post('/v1/auth/connexion', { email: 'LEA@martin.example', mot_de_passe: MDP })).statusCode, 429);
+  oublierEssais();
 });

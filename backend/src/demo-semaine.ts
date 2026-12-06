@@ -40,4 +40,3 @@ export function semaine(macs: { macJulie: string; macKarim: string }): Histoire[
   );
   return h;
 }
-
