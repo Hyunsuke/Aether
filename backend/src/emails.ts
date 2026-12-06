@@ -22,13 +22,16 @@ function enHtml({ texte, lien }: Email) {
 }
 
 // Returns true when the email was accepted for delivery; never throws.
+// Addresses and subjects come from users: no line break may reach the logs (log injection).
+const pourJournal = (v: unknown) => String(v).replace(/[\r\n\u2028\u2029]+/g, ' ');
+
 export async function envoyerEmail(m: Email): Promise<boolean> {
   const cle = process.env.BREVO_API_KEY;
   const expediteur = process.env.EMAIL_EXPEDITEUR;
   // .example addresses (demo data) never exist: keep them out of Brevo to avoid bounces.
   if (!cle || !expediteur || /\.example$/i.test(m.a)) {
     envoyes.push(m);
-    if (process.env.NODE_ENV !== 'test') console.log(`email (not sent, no BREVO_API_KEY) to ${m.a}: ${m.sujet}${m.lien ? ` → ${m.lien}` : ''}`);
+    if (process.env.NODE_ENV !== 'test') console.log(`email (not sent, no BREVO_API_KEY) to ${pourJournal(m.a)}: ${pourJournal(m.sujet)}${m.lien ? ` → ${pourJournal(m.lien)}` : ''}`);
     return true;
   }
   try {
@@ -44,10 +47,10 @@ export async function envoyerEmail(m: Email): Promise<boolean> {
       }),
       signal: AbortSignal.timeout(10_000),
     });
-    if (!r.ok) console.error(`email to ${m.a} refused by Brevo: ${r.status} ${await r.text()}`);
+    if (!r.ok) console.error(`email to ${pourJournal(m.a)} refused by Brevo: ${r.status} ${pourJournal(await r.text())}`);
     return r.ok;
   } catch (e) {
-    console.error(`email to ${m.a} failed: ${(e as Error).message}`);
+    console.error(`email to ${pourJournal(m.a)} failed: ${pourJournal((e as Error).message)}`);
     return false;
   }
 }
