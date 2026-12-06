@@ -304,3 +304,20 @@ test('postes : changer utilisateur, congé, arrêt et retrait suivent les répon
   assert.ok((await api.personnes(token, organisationId)).some((person) => person.id === added.id), 'le retrait du Mac ne retire pas la personne');
   await assert.rejects(api.modifierPoste(token, 'poste-inconnu', { retirer: true }), (error: unknown) => error instanceof ApiError && error.status === 404);
 });
+
+test('suspendre Aether sur un poste : ses actions passent, puis sont de nouveau vérifiées', async () => {
+  const api = createApi(baseUrl);
+  const postes = await api.postes('session-claire', 'org-morel');
+  const julie = postes.find((p) => p.nom === 'Mac de Julie')!;
+  const lireEnv = async () => (await (await fetch(`${baseUrl}/v1/actions`, {
+    method: 'POST', headers: { authorization: 'Bearer poste-julie', 'content-type': 'application/json' },
+    body: JSON.stringify({ agent: 'claude-code', dossier: '/Users/julie', outil: 'Read', type: 'lecture', chemin: '/Users/julie/.env', envoye_le: new Date().toISOString() }),
+  })).json() as { etat: string }).etat;
+  try {
+    assert.equal((await api.modifierPoste('session-claire', julie.id, { protection_suspendue: true })).protection_suspendue, true);
+    assert.equal(await lireEnv(), 'autorisee');
+  } finally {
+    assert.equal((await api.modifierPoste('session-claire', julie.id, { protection_suspendue: false })).protection_suspendue, false);
+  }
+  assert.equal(await lireEnv(), 'refusee');
+});

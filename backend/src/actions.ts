@@ -1,6 +1,7 @@
 // Routes over Henri's decision circuit and edge cases: actions, decisions, IA, réglages, règles,
 // « Tout couper » and phone notifications. Role checks live in his modules (ErreurDecision.statut)
 // or in peutDecider for what only the service does.
+import { randomUUID } from 'node:crypto';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { canAccess, orgQuery, peutDecider, type Personne } from './auth.ts';
 import { db } from './db.ts';
@@ -83,6 +84,15 @@ export function actionsRoutes(app: FastifyInstance) {
     },
     async (req) => {
       const posteId = req.poste!.id;
+      // Aether suspended on this Mac by the leader: the action goes through unchecked and unrecorded.
+      // The circuit breaker still wins: an open breaker stops every Mac, suspended or not.
+      const suspendu = (await db.query(
+        'SELECT (po.protection_suspendue_le IS NOT NULL) AND NOT o.disjoncteur_ouvert AS libre FROM postes po JOIN organisations o ON o.id = po.organisation_id WHERE po.id = $1',
+        [posteId],
+      )).rows[0]?.libre;
+      if (suspendu) {
+        return { action_id: randomUUID(), etat: 'autorisee', verdict: 'ok', raison: 'Aether est suspendu sur ce poste par le dirigeant.', decision_id: null, relancer_apres_accord: false };
+      }
       const mode_prudent = await cas.modePrudent(posteId, req.body.agent);
       return circuit.verifierAction(posteId, req.body, { mode_prudent });
     },

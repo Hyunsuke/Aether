@@ -86,6 +86,8 @@ export interface Poste {
   etat: 'actif' | 'eteint' | 'silencieux' | 'aether_arrete' | 'en_conge' | 'retire';
   en_conge_jusquau: string | null;
   agents_branches: string[];
+  /** Aether suspendu sur ce poste par le dirigeant : les actions des IA passent sans vérification. */
+  protection_suspendue?: boolean;
 }
 
 export interface LienInstallation {
@@ -172,4 +174,5 @@ export interface ModificationPoste {
   en_conge_jusquau?: string | null;
   personne_id?: string;
   retirer?: boolean;
+  protection_suspendue?: boolean;
 }

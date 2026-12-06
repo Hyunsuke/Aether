@@ -5,11 +5,35 @@ import { db } from './db.ts';
 import { envoyerEmail } from './emails.ts';
 import { MagasinPg } from './magasin.ts';
 import { creerNotifications } from './notifications/notify.ts';
+import { genererClesVapid, type ClesVapid } from './notifications/webpush.ts';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 // Console (console/): install links, note page, edge-case alerts. Phone page (phone/): notifications.
 export const CONSOLE_URL = process.env.CONSOLE_URL ?? 'http://localhost:5173';
 export const PHONE_URL = process.env.PHONE_URL ?? 'http://localhost:5174';
-const { VAPID_PUBLIQUE, VAPID_PRIVEE, VAPID_SUJET, NTFY_SUJET, NTFY_BASE } = process.env;
+const { NTFY_SUJET, NTFY_BASE } = process.env;
+
+/**
+ * Clés des notifications push : VAPID_PUBLIQUE et VAPID_PRIVEE, sinon celles de AETHER_DONNEES/vapid.json,
+ * créées au premier démarrage (Docker : rien à générer à la main). Sans l'un ni l'autre : pas de push.
+ * Elles ne doivent pas changer : les téléphones abonnés ne recevraient plus rien.
+ */
+export function clesVapid(env: NodeJS.ProcessEnv = process.env): ClesVapid | null {
+  const sujet = env.VAPID_SUJET ?? 'mailto:contact@aether.example';
+  if (env.VAPID_PUBLIQUE && env.VAPID_PRIVEE) return { publique: env.VAPID_PUBLIQUE, privee: env.VAPID_PRIVEE, sujet };
+  if (!env.AETHER_DONNEES) return null;
+  const fichier = join(env.AETHER_DONNEES, 'vapid.json');
+  try {
+    const c = JSON.parse(readFileSync(fichier, 'utf8')) as ClesVapid;
+    if (c.publique && c.privee) return { ...c, sujet };
+  } catch { /* pas encore créées */ }
+  const c = genererClesVapid(sujet);
+  mkdirSync(env.AETHER_DONNEES, { recursive: true });
+  writeFileSync(fichier, JSON.stringify({ publique: c.publique, privee: c.privee }), { mode: 0o600 });
+  return c;
+}
+const vapid = clesVapid();
 
 export const magasin = new MagasinPg();
 
@@ -28,12 +52,12 @@ export const notifications = creerNotifications({
     );
   },
   envoyerEmail,
-  vapid: VAPID_PUBLIQUE && VAPID_PRIVEE ? { publique: VAPID_PUBLIQUE, privee: VAPID_PRIVEE, sujet: VAPID_SUJET ?? 'mailto:contact@aether.example' } : null,
+  vapid,
   ntfy: NTFY_BASE ? { base: NTFY_BASE } : null,
   urlTelephone: PHONE_URL,
 });
 
-export const clePubliqueVapid = VAPID_PUBLIQUE ?? null;
+export const clePubliqueVapid = vapid?.publique ?? null;
 
 export const circuit = creerCircuit({ magasin, notify: notifications.notify, urlTelephone: PHONE_URL });
 export const cas = creerCasLimites({ magasin, notify: notifications.notify, urlTelephone: PHONE_URL, urlConsole: CONSOLE_URL });

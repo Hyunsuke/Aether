@@ -45,3 +45,18 @@ test('in production the demo (public password) is created only with AETHER_DEMO=
     process.env.NODE_ENV = avant;
   }
 });
+
+test('VAPID keys: from the environment, else created once in AETHER_DONNEES and kept', async () => {
+  const { clesVapid } = await import('../src/services.ts');
+  const { mkdtempSync, statSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  assert.equal(clesVapid({}), null);
+  assert.equal(clesVapid({ VAPID_PUBLIQUE: 'p', VAPID_PRIVEE: 'k' })?.publique, 'p');
+  const dossier = mkdtempSync(join(tmpdir(), 'aether-vapid-'));
+  const a = clesVapid({ AETHER_DONNEES: dossier })!;
+  const b = clesVapid({ AETHER_DONNEES: dossier })!;
+  assert.equal(a.publique.length > 80, true);
+  assert.deepEqual([b.publique, b.privee], [a.publique, a.privee], 'same keys after a restart');
+  assert.equal(statSync(join(dossier, 'vapid.json')).mode & 0o777, 0o600);
+});

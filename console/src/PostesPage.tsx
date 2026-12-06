@@ -169,6 +169,23 @@ export function PostesPage({ token, organisation, onPersonAdded }: { token: stri
     finally { busyPosteRef.current = null; setBusyPoste(null); }
   }
 
+  async function toggleProtection(poste: Poste) {
+    if (busyPosteRef.current) return;
+    const suspendre = !poste.protection_suspendue;
+    busyPosteRef.current = poste.id;
+    setBusyPoste(poste.id);
+    setActionError('');
+    setFeedback('');
+    try {
+      const updated = await api.modifierPoste(token, poste.id, { protection_suspendue: suspendre });
+      updatePoste(updated);
+      setFeedback(suspendre
+        ? `Aether est suspendu sur ${poste.nom} : les actions des assistants d'IA passent sans vérification. Le disjoncteur reste actif.`
+        : `Aether protège de nouveau ${poste.nom}.`);
+    } catch (cause) { setActionError(errorText(cause)); }
+    finally { busyPosteRef.current = null; setBusyPoste(null); }
+  }
+
   async function prepareLink(personName = '') {
     setBusyLink(true);
     setActionError('');
@@ -214,7 +231,7 @@ export function PostesPage({ token, organisation, onPersonAdded }: { token: stri
       const disabled = busyPoste !== null || loading || poste.etat === 'retire';
       const retirerLabel = poste.systeme.toLowerCase().includes('mac') ? 'Retirer ce Mac' : 'Retirer cet ordinateur';
       return <article className="computers-card" key={poste.id}><div className="computers-card__top"><div><h4>{poste.nom}</h4><p>{poste.personne?.nom ?? 'Utilisateur non attribué'} · {poste.systeme}</p></div><span className={`ae-statut ${status.className}`}>{status.label}</span></div><p className="computers-card__status">{status.detail}</p><p className="computers-card__signal">Dernières nouvelles : {dateLabel(poste.dernier_signal_le)}</p>{poste.etat === 'aether_arrete' && <p className="computers-card__warning">Aether est désactivé sur cet ordinateur. L'alerte au dirigeant n'est pas confirmée dans cette démo.</p>}
-        {poste.etat !== 'retire' && <div className="computers-card__actions"><div className="computers-card__action"><label>Utilisateur<select value={userChoice[poste.id] ?? poste.personne?.id ?? ''} disabled={disabled} onChange={(event) => setUserChoice((current) => ({ ...current, [poste.id]: event.target.value }))}><option value="">Choisir une personne</option>{assignable.map((person) => <option value={person.id} key={person.id}>{person.nom}</option>)}</select></label><button className="ae-bouton ae-bouton--contour" type="button" disabled={disabled || !userChoice[poste.id] || userChoice[poste.id] === poste.personne?.id} onClick={() => { void changeUser(poste); }}>Changer d'utilisateur</button></div><div className="computers-card__action">{poste.etat === 'en_conge' ? <button className="ae-bouton ae-bouton--contour" type="button" disabled={disabled} onClick={() => { void finishVacation(poste); }}>Fin du congé</button> : <><label>En congé jusqu'au<input type="date" min={todayLocal()} value={vacationChoice[poste.id] ?? ''} disabled={disabled} onChange={(event) => setVacationChoice((current) => ({ ...current, [poste.id]: event.target.value }))} /></label><button className="ae-bouton ae-bouton--contour" type="button" disabled={disabled || !vacationChoice[poste.id]} onClick={() => { void startVacation(poste); }}>Enregistrer le congé</button></>}</div><div className="computers-card__footer"><button className="ae-bouton ae-bouton--discret" type="button" disabled={busyLink || disabled} onClick={() => { void prepareLink(poste.personne?.nom ?? ''); }}>Préparer un lien</button><button className="ae-bouton ae-bouton--discret" type="button" disabled={disabled} onClick={() => { setRetireTarget(poste); setRetireError(''); retireRef.current?.showModal(); }}>{retirerLabel}</button></div></div>}
+        {poste.etat !== 'retire' && <div className="computers-card__actions"><div className="computers-card__action"><label>Utilisateur<select value={userChoice[poste.id] ?? poste.personne?.id ?? ''} disabled={disabled} onChange={(event) => setUserChoice((current) => ({ ...current, [poste.id]: event.target.value }))}><option value="">Choisir une personne</option>{assignable.map((person) => <option value={person.id} key={person.id}>{person.nom}</option>)}</select></label><button className="ae-bouton ae-bouton--contour" type="button" disabled={disabled || !userChoice[poste.id] || userChoice[poste.id] === poste.personne?.id} onClick={() => { void changeUser(poste); }}>Changer d'utilisateur</button></div><div className="computers-card__action">{poste.etat === 'en_conge' ? <button className="ae-bouton ae-bouton--contour" type="button" disabled={disabled} onClick={() => { void finishVacation(poste); }}>Fin du congé</button> : <><label>En congé jusqu'au<input type="date" min={todayLocal()} value={vacationChoice[poste.id] ?? ''} disabled={disabled} onChange={(event) => setVacationChoice((current) => ({ ...current, [poste.id]: event.target.value }))} /></label><button className="ae-bouton ae-bouton--contour" type="button" disabled={disabled || !vacationChoice[poste.id]} onClick={() => { void startVacation(poste); }}>Enregistrer le congé</button></>}</div><div className="computers-card__footer"><button className="ae-bouton ae-bouton--discret" type="button" disabled={disabled} aria-pressed={!!poste.protection_suspendue} title={poste.protection_suspendue ? 'Les actions des assistants d’IA sont de nouveau vérifiées.' : 'Les actions des assistants d’IA passent sans vérification, jusqu’à ce que vous réactiviez Aether.'} onClick={() => { void toggleProtection(poste); }}>{poste.protection_suspendue ? 'Réactiver Aether' : 'Suspendre Aether'}</button><button className="ae-bouton ae-bouton--discret" type="button" disabled={busyLink || disabled} onClick={() => { void prepareLink(poste.personne?.nom ?? ''); }}>Préparer un lien</button><button className="ae-bouton ae-bouton--discret" type="button" disabled={disabled} onClick={() => { setRetireTarget(poste); setRetireError(''); retireRef.current?.showModal(); }}>{retirerLabel}</button></div></div>}
       </article>;
     })}</div> : <p>Aucun ordinateur n'est encore installé.</p>}</section>
 

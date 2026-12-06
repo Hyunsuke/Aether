@@ -142,7 +142,7 @@ const suivi = (posteId) => m.postesSuivisParId.get(posteId);
 const posteVue = (p) => {
   const { jeton, retire, aether_arrete_le, ...reste } = p;
   const s = suivi(p.id);
-  return { ...reste, dernier_signal_le: s.dernier_signal_le, en_conge_jusquau: s.en_conge_jusquau, etat: cas.etat(s), personne: personne(p.personne_id) ?? null };
+  return { ...reste, protection_suspendue: !!p.protection_suspendue, dernier_signal_le: s.dernier_signal_le, en_conge_jusquau: s.en_conge_jusquau, etat: cas.etat(s), personne: personne(p.personne_id) ?? null };
 };
 const nomDuPoste = (pid) => db.postes.find((x) => x.id === pid)?.nom ?? '';
 // Décision telle que le contrat la montre : poste {id, nom}, sans les champs internes.
@@ -193,6 +193,8 @@ const route = (method, path, auth, fn) => {
 };
 
 // Comptes
+// Comme le vrai service : install.sh vérifie que le service répond.
+route('GET', '/health', null, async (req, res) => send(res, 200, { ok: true }));
 route('POST', '/v1/auth/inscription', null, async (req, res, p, body) => {
   if (!body.organisation?.nom || !body.organisation?.metier) return send(res, 400, { erreur: 'Organisation manquante (nom et metier)' });
   if (db.personnes.some((x) => x.email === body.email)) return send(res, 409, { erreur: 'Email déjà utilisé' });
@@ -325,6 +327,8 @@ route('PATCH', '/v1/postes/{poste_id}', 'session', async (req, res, p, body, s) 
   }
   if ('en_conge_jusquau' in body) await cas.mettreEnConge(poste.id, s, body.en_conge_jusquau ?? null);
   if (body.retirer) { poste.retire = true; await m.majPoste(poste.id, { retire: true }); }
+  // Aether suspendu sur ce poste par le dirigeant (comme backend/src/postes.ts).
+  if (typeof body.protection_suspendue === 'boolean') poste.protection_suspendue = body.protection_suspendue;
   send(res, 200, posteVue(poste));
 });
 route('POST', '/v1/postes/{poste_id}/commandes', 'session', async (req, res, p, body, s) => {
@@ -378,12 +382,15 @@ route('POST', '/v1/evenements', 'poste', async (req, res, p, body, poste) => {
   send(res, 200, { recus, ignores });
 });
 route('GET', '/v1/postes/moi/commandes', 'poste', async (req, res, p, b, poste) => {
-  send(res, 200, { disjoncteur_ouvert: db.organisation.disjoncteur_ouvert, commandes: m.commandes.filter((c) => c.poste_id === poste.id && c.etat === 'en_attente').map(commandeVue) });
+  send(res, 200, { disjoncteur_ouvert: db.organisation.disjoncteur_ouvert, protection_suspendue: !!poste.protection_suspendue, commandes: m.commandes.filter((c) => c.poste_id === poste.id && c.etat === 'en_attente').map(commandeVue) });
 });
 route('GET', '/v1/postes/moi/demandes', 'poste', async (req, res, p, b, poste) => send(res, 200, await circuit.demandesDuPoste(poste.id)));
 
 // Actions et décisions
 route('POST', '/v1/actions', 'poste', async (req, res, p, a, poste) => {
+  if (poste.protection_suspendue && !db.organisation.disjoncteur_ouvert) {
+    return send(res, 200, { action_id: id(), etat: 'autorisee', verdict: 'ok', raison: 'Aether est suspendu sur ce poste par le dirigeant.', decision_id: null, relancer_apres_accord: false });
+  }
   const r = await circuit.verifierAction(poste.id, a, { mode_prudent: await cas.modePrudent(poste.id, String(a.agent)) });
   if (r.etat === 'en_attente') console.log(`  action retenue sur ${poste.nom} (${r.raison})`);
   send(res, 200, r);

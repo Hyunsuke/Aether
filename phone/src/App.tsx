@@ -7,7 +7,8 @@ import { creerApi, ErreurApi, ROLES_DECIDEURS, type Decision, type IA, type Orga
 import { activerAlertes, etatAlertes, type EtatAlertes } from './alertes.ts';
 import { CarteAlerte, CarteIa, LigneDecidee, ToutCouper } from './composants.tsx';
 
-const BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:4800';
+// VITE_API_URL=/ : le service est à la même adresse que la page (Mac mini : aether.hyunsuke.fr/telephone).
+const BASE = import.meta.env.VITE_API_URL === '/' ? location.origin : import.meta.env.VITE_API_URL ?? 'http://localhost:4800';
 const CLE_SESSION = 'aether.session';
 const RAFRAICHIR_MS = 5000;
 

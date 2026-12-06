@@ -9,12 +9,12 @@ Sur les ordinateurs des salariés tournent ChatGPT, Claude, Grok, Copilot, parfo
 > **Installer Aether sur un Mac**, sans rien compiler, dans le Terminal :
 >
 > ```bash
-> curl -fsSL https://github.com/Hyunsuke/Aether/releases/latest/download/install.sh | bash -s -- --jeton VOTRE_JETON
+> curl -fsSL https://github.com/Hyunsuke/Aether/releases/latest/download/install.sh | bash
 > ```
 >
-> Toujours la dernière version de `main`, mise à jour toute seule ensuite. Détails, serveur en ligne et options : [distribution/README.md](distribution/README.md).
+> Puis icône Aether dans la barre de menus → **Se connecter** (ou **Créer un compte** : https://aether.hyunsuke.fr/inscription). Un salarié invité reçoit son lien par e-mail. Toujours la dernière version de `main`, mise à jour toute seule ensuite. Détails, service en ligne sur le Mac mini et options : [distribution/README.md](distribution/README.md).
 >
-> **Tester le MVP sur son Mac : voir [TESTER.md](TESTER.md).** Code : `server/` (serveur, règles, console, page téléphone), `mac/` (application barre de menus et hook Claude Code, en Swift), `scripts/` (compilation, installation du hook, dossier de démo).
+> **Développer et tester sur son Mac : voir [TESTER.md](TESTER.md).** Code : `backend/` (le service : comptes, entreprises, postes, règles, décisions), `console/` (console web), `phone/` (page téléphone), `mac/` (application barre de menus et hook Claude Code, en Swift), `mock/` (serveur factice), `distribution/` (installation et Mac mini), `server/` (serveur du MVP, historique).
 
 Ce document distingue deux choses :
 

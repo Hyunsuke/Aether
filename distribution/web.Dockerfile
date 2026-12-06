@@ -1,0 +1,30 @@
+# Image « web » : la console (/), la page téléphone (/telephone/) et le passage vers le service (/v1/*),
+# sur le port 6000. Construite par .github/workflows/release.yml (ghcr.io/hyunsuke/aether-web).
+#
+#   docker build -f distribution/web.Dockerfile .
+FROM node:24-alpine AS construction
+WORKDIR /src
+# Le service est à la même adresse que les pages (VITE_API_URL=/).
+ENV VITE_API_URL=/
+COPY ui ./ui
+COPY console/package.json console/package-lock.json ./console/
+COPY phone/package.json phone/package-lock.json ./phone/
+RUN npm ci --prefix console --ignore-scripts && npm ci --prefix phone --ignore-scripts
+COPY console ./console
+COPY phone ./phone
+RUN npm run build --prefix console \
+ && AETHER_BASE=/telephone/ npm run build --prefix phone
+
+FROM caddy:2-alpine
+COPY distribution/Caddyfile /etc/caddy/Caddyfile
+COPY --from=construction /src/console/dist /srv/console
+COPY --from=construction /src/phone/dist /srv/telephone
+EXPOSE 6000
+
+# wget de busybox (et non fetch de Node) : le port 6000 passe.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --start-interval=2s --retries=3 \
+  CMD wget -q -O /dev/null http://127.0.0.1:6000/ || exit 1
+
+LABEL org.opencontainers.image.title="Aether web" \
+      org.opencontainers.image.description="Console, page téléphone et accès au service Aether, port 6000" \
+      org.opencontainers.image.source="https://github.com/Hyunsuke/Aether"

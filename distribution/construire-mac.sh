@@ -34,6 +34,10 @@ mv "$TRAVAIL/AetherBar" "$APP/Contents/MacOS/AetherBar"
 # Numéro de version visible dans « À propos » et lu par la mise à jour.
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${VERSION#v}" "$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${VERSION#v}" "$APP/Contents/Info.plist"
+# Le service par défaut de l'app (« Se connecter », « Créer un compte ») : celui de la release.
+if [ -n "${AETHER_SERVEUR:-}" ]; then
+  /usr/libexec/PlistBuddy -c "Add :AetherServeur string ${AETHER_SERVEUR}" "$APP/Contents/Info.plist"
+fi
 
 # Signature ad hoc (sans compte Apple Developer) : obligatoire pour les Mac Apple.
 codesign --force --sign - "$APP"

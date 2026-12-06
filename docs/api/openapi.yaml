@@ -347,7 +347,8 @@ paths:
   /v1/postes/{poste_id}:
     patch:
       tags: [Postes]
-      summary: En congé, retirer, changer d'utilisateur
+      summary: En congé, retirer, changer d'utilisateur, suspendre Aether
+      description: Réservé à la direction (dirigeant, associé, prestataire). Un salarié reçoit 403.
       parameters: [ { $ref: '#/components/parameters/PosteId' } ]
       requestBody:
         required: true
@@ -359,6 +360,7 @@ paths:
                 en_conge_jusquau: { type: string, format: date, nullable: true }
                 personne_id: { type: string, nullable: true, description: Changement d'utilisateur (l'historique est archivé). null détache le poste sans le réaffecter }
                 retirer: { type: boolean }
+                protection_suspendue: { type: boolean, description: "true : Aether n'arrête plus rien sur ce poste (toute action est autorisée) jusqu'à false. Le disjoncteur ouvert l'emporte toujours." }
       responses:
         '200':
           description: Poste à jour
@@ -430,6 +432,7 @@ paths:
                 type: object
                 properties:
                   disjoncteur_ouvert: { type: boolean }
+                  protection_suspendue: { type: boolean, description: Aether suspendu sur ce poste par la direction (l'app l'affiche) }
                   commandes: { type: array, items: { $ref: '#/components/schemas/Commande' } }
   /v1/postes/moi/demandes:
     get:
@@ -758,6 +761,8 @@ components:
         etat: { enum: [actif, eteint, silencieux, aether_arrete, en_conge, retire] }
         en_conge_jusquau: { type: string, format: date, nullable: true }
         agents_branches: { type: array, items: { $ref: '#/components/schemas/Agent' } }
+        protection_suspendue: { type: boolean, description: Aether suspendu sur ce poste par la direction }
+        protection_suspendue_le: { type: string, format: date-time, nullable: true }
 
     IA:
       type: object

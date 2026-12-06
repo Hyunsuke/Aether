@@ -20,14 +20,14 @@ Variables : `DATABASE_URL` (défaut : la base docker locale), `PORT` (défaut 49
 
 Sécurité, en production (`NODE_ENV=production`) :
 - `AETHER_DEMO=1` crée les données de démo au démarrage. Sans elle, pas de démo : son mot de passe (`demo-demo-demo`) est public.
-- `TRUST_PROXY=1` derrière un proxy (Render, tunnel Cloudflare) : les limites d'essais (connexion, enrôlement) comptent alors par adresse du client et non du proxy. Sans proxy, ne pas la mettre.
+- `TRUST_PROXY=1` derrière un proxy (Caddy et le tunnel du Mac mini) : les limites d'essais (connexion, enrôlement) comptent alors par adresse du client et non du proxy. Sans proxy, ne pas la mettre.
 - TLS vers Postgres partout, sauf sur cette machine (`localhost`) ou si l'URL contient `sslmode=disable` (Postgres dans un conteneur voisin).
 
 ## Ce qui existe
 
 | Route | Accès |
 |---|---|
-| `GET /health` | Public (sonde de Render) |
+| `GET /health` | Public (sonde de Docker et du Mac mini) |
 | `POST /v1/auth/inscription` | Public : crée l'organisation et son dirigeant (mot de passe de 12 caractères ou plus), envoie le code à 6 chiffres |
 | `POST /v1/auth/verification` | Public : code à 6 chiffres (15 minutes, 5 essais), ouvre la session |
 | `POST /v1/auth/connexion` | Public : session directe, ou demande « C'est moi » si la personne a un téléphone abonné |
@@ -68,14 +68,13 @@ Sans `BREVO_API_KEY`, rien ne part : les emails sont affichés dans le terminal.
 
 1. Compte Brevo gratuit (300 emails par jour) → Senders : ajouter et vérifier l'adresse d'expédition.
 2. SMTP & API → API Keys : créer une clé.
-3. Dans `.env.local` (et sur Render) : `BREVO_API_KEY` et `EMAIL_EXPEDITEUR` (l'adresse vérifiée).
+3. Dans `.env.local` (et dans le `.env` du Mac mini, voir `distribution/README.md`) : `BREVO_API_KEY` et `EMAIL_EXPEDITEUR` (l'adresse vérifiée).
 4. `npm run essai:emails -- votre@adresse` envoie les trois modèles. Prévenir que les premiers peuvent arriver en indésirables.
 
-## Déployer (Render, offre gratuite)
+## Déployer (Mac mini)
 
-1. **Render** : New → Web Service, depuis ce dépôt :
-   - Branch : `maquetteTest` ; Root Directory : `backend`
-   - Runtime : Node ; Build Command : `npm ci --omit=dev` ; Start Command : `npm start`
-   - Health Check Path : `/health`
-   - Variables : `DATABASE_URL` et `DATABASE_URL_UNPOOLED` (les valeurs de `.env.local`), `NODE_ENV` = `production`, `AETHER_DEMO` = `1` (pour garder la démo), `TRUST_PROXY` = `1`, `CONSOLE_URL` = adresse de la console, `BREVO_API_KEY` et `EMAIL_EXPEDITEUR`, puis `CONFIRMATION_TELEPHONE` = `1` quand la page téléphone de confirmation de connexion existera (sans elle, ne pas la mettre)
-2. Le service s'endort après 15 minutes sans requête : ouvrir `/health` avant chaque démo (premier appel ≈ 50 s).
+Le service tourne en Docker sur le Mac mini, avec son PostgreSQL, derrière `https://aether.hyunsuke.fr` : image `ghcr.io/hyunsuke/aether-backend` (`distribution/backend.Dockerfile`), publiée à chaque release et installée par watchtower. Les migrations passent au démarrage. Mode d'emploi : [distribution/README.md](../distribution/README.md).
+
+Variables posées par `distribution/compose.yml` : `DATABASE_URL`, `TRUST_PROXY=1`, `CONSOLE_URL`, `PHONE_URL`, `BREVO_API_KEY`, `EMAIL_EXPEDITEUR`, `AETHER_DEMO` (0 par défaut). Les clés des notifications push (VAPID) sont créées au premier démarrage et gardées dans `/data/vapid.json` (volume), sauf si `VAPID_PUBLIQUE` et `VAPID_PRIVEE` sont données.
+
+Neon et Render restent possibles (`DATABASE_URL` vers Neon, `npm start`), mais l'offre gratuite de Render s'endort après 15 minutes : le premier appel prend ≈ 50 s et le hook refuse tout pendant ce temps.

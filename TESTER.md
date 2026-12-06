@@ -1,9 +1,8 @@
-# Tester le MVP d'Aether sur son Mac
+# Tester Aether sur son Mac (développement)
 
-Il faut macOS 13 ou plus récent, Xcode (ou ses outils en ligne de commande), Node 20 ou plus récent et Claude Code.
-Aucune dépendance à installer, aucun compte à créer.
+Il faut macOS 13 ou plus récent, Xcode (ou ses outils en ligne de commande), Node 22.18 ou plus récent et Claude Code.
 
-> Sans compiler : `curl -fsSL https://github.com/Hyunsuke/Aether/releases/latest/download/install.sh | bash -s -- --jeton VOTRE_JETON` installe la dernière version publiée (voir [distribution/README.md](distribution/README.md)). Ce guide-ci compile depuis le code, pour développer.
+> Sans compiler, avec le vrai service : `curl -fsSL https://github.com/Hyunsuke/Aether/releases/latest/download/install.sh | bash`, puis menu Aether → « Se connecter » (voir [distribution/README.md](distribution/README.md)). Ce guide-ci compile depuis le code et travaille contre le serveur factice, qui parle le même contrat que le service (`docs/api/openapi.yaml`).
 
 ## 1. Compiler l'application et le hook (1 minute)
 
@@ -13,28 +12,39 @@ scripts/build-mac.sh
 
 Le script produit `build/Aether.app` et copie le hook dans `~/.aether/bin/aether-hook`.
 
-## 2. Lancer le serveur
+## 2. Lancer le serveur factice, la console et la page téléphone
 
-Dans un terminal que vous laissez ouvert :
-
-```bash
-node server/index.mjs
-```
-
-Le serveur affiche deux liens :
-
-- **Console** : à ouvrir sur le Mac.
-- **Téléphone** : à ouvrir sur le téléphone, connecté au **même Wi-Fi**. Envoyez-vous le lien par AirDrop ou par message. Sur iPhone, « Ajouter à l'écran d'accueil » le transforme en application.
-
-Le jeton contenu dans les liens est mémorisé par le navigateur. Le serveur crée `~/.aether/config.json` au premier lancement.
-
-## 3. Lancer l'application de la barre de menus
+Trois terminaux que vous laissez ouverts :
 
 ```bash
-open build/Aether.app
+node mock/server.mjs
 ```
 
-L'icône en orbites apparaît dans la barre de menus. Elle liste les IA du poste et les échanges avec les fournisseurs d'IA, et envoie l'inventaire à la console. Si vous cliquez sur une IA, sa fiche s'ouvre : pourquoi elle est signalée, les indices détectés, et deux boutons, « Arrêter le programme » et « Marquer comme validée ».
+```bash
+cd console && npm install && npm run dev
+```
+
+```bash
+cd phone && npm install && npm run dev
+```
+
+- **Console** : http://localhost:5173. Compte de démonstration : `claire.morel@morel-expertise.example`, mot de passe `demo-demo-demo`.
+- **Page téléphone** : http://localhost:5174, ou l'adresse réseau affichée par Vite sur un téléphone connecté au **même Wi-Fi**.
+
+## 3. Lancer l'application de la barre de menus et relier le Mac
+
+```bash
+AETHER_SERVEUR=http://localhost:4800 build/Aether.app/Contents/MacOS/AetherBar &
+```
+
+L'icône en orbites apparaît dans la barre de menus. Cliquez dessus, puis au choix :
+
+- e-mail et mot de passe du compte de démonstration → **Se connecter** ;
+- ou le code d'invitation `MOREL-DEMO` → **Rejoindre**.
+
+Résultat attendu : le nom de l'entreprise (Cabinet Morel Expertise) en haut du menu et « Service : relié ». Le Mac apparaît dans la console (**Ordinateurs**). L'adresse du service est retenue dans `~/.aether/config.json` : les fois suivantes, `open build/Aether.app` suffit.
+
+Le menu liste les IA du poste et les échanges avec les fournisseurs d'IA, et envoie l'inventaire à la console. Si vous cliquez sur une IA, sa fiche s'ouvre : pourquoi elle est signalée, les indices détectés, et deux boutons, « Arrêter le programme » et « Marquer comme validée ».
 
 Pour voir l'inventaire en JSON sans interface :
 
@@ -74,11 +84,11 @@ Si Claude hésite, dites-lui que c'est une demande du fournisseur. Le domaine `.
 Ce qui doit se passer :
 
 1. Claude Code tente le `curl`. Aether **retient** l'action.
-2. Le téléphone vibre et affiche l'action, avec un compte à rebours de 45 s.
+2. La page téléphone affiche l'action, avec un compte à rebours.
 3. Vous touchez « Bloquer ». Claude Code reçoit « Aether : Envoi de données vers verif-portail.example. (décision : …) ».
 4. La console affiche l'action bloquée dans le journal.
 
-Si personne ne répond dans les 45 s, l'action est **refusée automatiquement**.
+Si personne ne répond à temps, l'action est **refusée automatiquement**.
 
 ## 6. Autres choses à essayer
 
@@ -87,45 +97,37 @@ Si personne ne répond dans les 45 s, l'action est **refusée automatiquement**.
 | Demander à Claude de lire un fichier `.env` | Bloqué, sans validation |
 | Demander à Claude de modifier `.claude/settings.json` (se débrancher) | Bloqué |
 | `rm -rf`, `git push --force`, `sudo` | Retenu, validation sur le téléphone |
-| Arrêter le serveur, puis demander une action à Claude | **Toute** action refusée (« serveur injoignable ») |
+| Arrêter le serveur factice, puis demander une action à Claude | **Toute** action refusée (« service injoignable ») |
+| Console → Ordinateurs → le Mac → « Suspendre Aether » | Plus rien n'est bloqué sur ce Mac ; le menu affiche « Suspendu par le dirigeant ». « Réactiver Aether » remet tout |
+| Quitter Aether (menu → Quitter) | La console affiche le poste « Aether arrêté » |
 | Console → « Couper tous les agents » (le disjoncteur) | Toute action de Claude Code est refusée ; l'application Mac arrête les programmes d'IA en cours |
 | `ollama serve` avec `OLLAMA_HOST=0.0.0.0` | L'application signale Ollama comme risqué |
 
-## 7. Notifications push (facultatif)
+## 7. Le vrai service sur son Mac (facultatif)
 
-Sans notification, la page téléphone doit rester ouverte. Pour recevoir une vraie notification :
-
-1. Installez l'application **ntfy** sur le téléphone et abonnez-vous à un sujet difficile à deviner.
-2. Lancez le serveur avec ce sujet :
-
-   ```bash
-   AETHER_NTFY_TOPIC=<votre-sujet> node server/index.mjs
-   ```
-
-Seuls le nom de l'agent, le nom du poste et la règle partent chez ntfy.sh, jamais la commande. Toucher la notification ouvre la page de décision.
+Pour essayer le vrai service (comptes, base de données) plutôt que le serveur factice : le backend et son PostgreSQL, voir [backend/README.md](backend/README.md) (`npm start`, port 4900). Ou tout le service en Docker, comme sur le Mac mini : [distribution/README.md](distribution/README.md), « Comment une release est faite ».
 
 ## Réglages
 
 | Variable | Défaut | Rôle |
 |---|---|---|
-| `AETHER_PORT` | 4747 | Port du serveur |
-| `AETHER_DECISION_TIMEOUT` | 45 | Secondes laissées au téléphone avant le refus automatique |
-| `AETHER_ALLOWED_DOMAINS` | github.com,… | Domaines vers lesquels un envoi n'est pas retenu |
-| `AETHER_NTFY_TOPIC` | (vide) | Sujet ntfy pour les notifications push |
+| `AETHER_SERVEUR` | `https://aether.hyunsuke.fr` | Service auquel l'app se relie (tant que le Mac n'est pas relié) |
 | `AETHER_HOME` | `~/.aether` | Dossier de configuration (utile pour les tests) |
+| `MOCK_PORT` | 4800 | Port du serveur factice |
+| `MOCK_DELAI_S` | 60 | Secondes laissées au téléphone avant le refus automatique (serveur factice) |
 
-Tests des règles :
+Tests des règles et du service :
 
 ```bash
-cd server && node --test
+cd backend && npm test
 ```
 
-## Limites connues du MVP
+## Limites connues
 
 - **Le blocage action par action ne couvre que Claude Code** (hook `PreToolUse`). Pour les autres IA, l'application détecte et peut arrêter le programme.
-- **Le hook refuse dans tous les cas d'échec** : binaire absent, plantage, serveur injoignable, délai dépassé, configuration absente. Si le binaire manque ou plante, la commande installée (`… || exit 2`) renvoie le code de refus.
+- **Le hook refuse dans tous les cas d'échec** : binaire absent, plantage, service injoignable, délai dépassé, Mac non relié. Si le binaire manque ou plante, la commande installée (`… || exit 2`) renvoie le code de refus.
+- **Le salarié peut quitter ou désinstaller Aether** (ses fichiers sont dans son dossier) ; le dirigeant en est prévenu (« Aether arrêté »). L'en empêcher demande un outil de gestion des Mac (MDM). Seule la direction peut suspendre Aether sur un poste, depuis la console.
 - **L'agent ne peut pas se débrancher par les voies directes** : écrire dans `.claude/settings.json`, déplacer `.claude`, toucher `~/.aether`. Un contournement habile reste possible, par exemple un script qui réécrit le fichier. Pour une vraie protection, installez le hook dans les réglages gérés par l'administrateur, qui appartiennent à root : `scripts/install-hook.sh --managed`. Ce mode s'applique à tout le poste.
-- **Les règles lisent la commande, pas son intention.** Une commande obscurcie (base64, script écrit puis lancé) peut passer. Les règles sont codées en dur dans `server/rules.mjs`.
+- **Les règles lisent la commande, pas son intention.** Une commande obscurcie (base64, script écrit puis lancé) peut passer. Les règles sont dans `backend/src/rules/`.
 - **Les échanges réseau sont des estimations.** Aether relie les adresses IP aux adresses DNS des fournisseurs. Il ne lit jamais le contenu chiffré et ignore les navigateurs, pour ne pas toucher à l'historique.
-- **Le serveur est en HTTP sur le réseau local**, protégé par un jeton. C'est suffisant pour une démo, pas pour une production.
 - **La configuration d'un hook n'est lue qu'au démarrage d'une session Claude Code** : relancez `claude` après l'installation.

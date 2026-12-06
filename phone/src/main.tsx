@@ -7,4 +7,4 @@ import { App } from './App.tsx';
 
 createRoot(document.getElementById('racine')!).render(<StrictMode><App /></StrictMode>);
 
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+if ('serviceWorker' in navigator) navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`, { scope: import.meta.env.BASE_URL }).catch(() => {});

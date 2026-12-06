@@ -286,7 +286,8 @@ export default function App() {
     const savedSignup = readPendingSignup(sessionStorage);
     setSignup(savedSignup);
     const token = sessionStorage.getItem(STORAGE_KEY);
-    if (!token) { setView(savedSignup ? 'verification' : 'connexion'); return; }
+    // /inscription (bouton « Créer un compte » de l'app Mac) ouvre directement l'inscription.
+    if (!token) { setView(savedSignup ? 'verification' : location.pathname.startsWith('/inscription') ? 'inscription' : 'connexion'); return; }
     let active = true;
     api.moi(token).then((me) => {
       if (!active) return;

@@ -34,6 +34,7 @@ export function posteStatus(poste: Poste, awaitingSince?: string): { label: 'OK'
   if (poste.etat === 'retire') return { label: 'À regarder', detail: 'Ordinateur retiré du suivi', className: 'ae-statut--a-regarder' };
   if (poste.etat === 'aether_arrete') return { label: 'Aether arrêté', detail: 'Aether est arrêté sur cet ordinateur', className: 'ae-statut--bloque' };
   if (poste.etat === 'en_conge') return { label: 'À regarder', detail: 'Alertes en pause pendant le congé', className: 'ae-statut--a-regarder' };
+  if (poste.protection_suspendue) return { label: 'À regarder', detail: 'Aether suspendu par le dirigeant : les actions des IA ne sont pas vérifiées', className: 'ae-statut--a-regarder' };
   if (awaitingSince && (!poste.dernier_signal_le || Date.parse(poste.dernier_signal_le) <= Date.parse(awaitingSince))) return { label: 'À regarder', detail: 'Fin de congé enregistrée ; en attente d’un nouveau signal', className: 'ae-statut--a-regarder' };
   if (poste.etat === 'actif' && poste.dernier_signal_le) return { label: 'OK', detail: 'Aether est indiqué actif par le service', className: 'ae-statut--ok' };
   return { label: 'À regarder', detail: 'État de cet ordinateur à vérifier', className: 'ae-statut--a-regarder' };

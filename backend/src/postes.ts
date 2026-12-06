@@ -23,6 +23,7 @@ export function codeInstallation(nomOrganisation: string) {
 const POSTE_SELECT = `
   SELECT po.id, po.nom, po.systeme, po.version_agent, po.dernier_signal_le, po.agents_branches,
          to_char(po.en_conge_jusquau, 'YYYY-MM-DD') AS en_conge_jusquau, po.retire, po.aether_arrete_le,
+         (po.protection_suspendue_le IS NOT NULL) AS protection_suspendue, po.protection_suspendue_le,
          CASE WHEN p.id IS NULL THEN NULL ELSE json_build_object(
            'id', p.id, 'organisation_id', p.organisation_id, 'nom', p.nom, 'email', p.email, 'role', p.role, 'note_lue_le', p.note_lue_le
          ) END AS personne
@@ -134,7 +135,7 @@ export function postesRoutes(app: FastifyInstance) {
   }
   const seulDecideur = { erreur: 'Seuls le dirigeant ou le prestataire peuvent le faire.' };
 
-  app.patch<{ Params: { poste_id: string }; Body: { en_conge_jusquau?: string | null; personne_id?: string | null; retirer?: boolean } }>(
+  app.patch<{ Params: { poste_id: string }; Body: { en_conge_jusquau?: string | null; personne_id?: string | null; retirer?: boolean; protection_suspendue?: boolean } }>(
     '/v1/postes/:poste_id',
     {
       schema: {
@@ -146,6 +147,8 @@ export function postesRoutes(app: FastifyInstance) {
             // null detaches the Mac from its user (departure) without assigning a new one.
             personne_id: { type: ['string', 'null'], format: 'uuid' },
             retirer: { type: 'boolean' },
+            // Suspend or resume Aether on this Mac (leader or deciding provider only, like everything here).
+            protection_suspendue: { type: 'boolean' },
           },
         },
       },
@@ -167,6 +170,11 @@ export function postesRoutes(app: FastifyInstance) {
       }
       // Henri's service checks the person may decide and pauses or resumes the alerts.
       if ('en_conge_jusquau' in b) await cas.mettreEnConge(id, req.personne!.id, b.en_conge_jusquau ?? null);
+      if (b.protection_suspendue === true) {
+        await db.query('UPDATE postes SET protection_suspendue_le = coalesce(protection_suspendue_le, now()), protection_suspendue_par = coalesce(protection_suspendue_par, $2) WHERE id = $1', [id, req.personne!.id]);
+      } else if (b.protection_suspendue === false) {
+        await db.query('UPDATE postes SET protection_suspendue_le = NULL, protection_suspendue_par = NULL WHERE id = $1', [id]);
+      }
       // Retiring revokes the workstation token (see authenticate).
       if (b.retirer) await db.query('UPDATE postes SET retire = true WHERE id = $1', [id]);
       return avecEtat((await db.query(`${POSTE_SELECT} WHERE po.id = $1`, [id])).rows)[0];
@@ -323,9 +331,9 @@ export function postesRoutes(app: FastifyInstance) {
   app.get('/v1/postes/moi/commandes', { config: { auth: 'poste' } }, async (req) => {
     const p = req.poste!;
     const [org, commandes] = await Promise.all([
-      db.query('SELECT disjoncteur_ouvert FROM organisations WHERE id = $1', [p.organisation_id]),
+      db.query('SELECT o.disjoncteur_ouvert, (po.protection_suspendue_le IS NOT NULL) AS protection_suspendue FROM organisations o JOIN postes po ON po.organisation_id = o.id WHERE po.id = $1', [p.id]),
       db.query(`SELECT ${COMMANDE_COLS} FROM commandes WHERE poste_id = $1 AND etat = 'en_attente' ORDER BY creee_le`, [p.id]),
     ]);
-    return { disjoncteur_ouvert: org.rows[0].disjoncteur_ouvert, commandes: commandes.rows };
+    return { disjoncteur_ouvert: org.rows[0].disjoncteur_ouvert, protection_suspendue: org.rows[0].protection_suspendue, commandes: commandes.rows };
   });
 }

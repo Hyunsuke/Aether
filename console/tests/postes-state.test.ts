@@ -60,3 +60,11 @@ test('le congé impose une vraie date future', () => {
   assert.equal(validVacationDate('2026-02-31', '2026-01-01'), false);
   assert.equal(validVacationDate('demain', '2026-12-05'), false);
 });
+
+test('un poste où le dirigeant a suspendu Aether est à regarder, même actif', () => {
+  const actif = { ...poste(new Date().toISOString()), etat: 'actif' as const };
+  assert.equal(posteStatus(actif).label, 'OK');
+  const suspendu = posteStatus({ ...actif, protection_suspendue: true });
+  assert.equal(suspendu.label, 'À regarder');
+  assert.match(suspendu.detail, /suspendu/);
+});

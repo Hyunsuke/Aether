@@ -4,72 +4,94 @@ Deux façons d'avoir Aether, qui cohabitent :
 
 | Pour qui | Comment | Mises à jour |
 |---|---|---|
-| **Utiliser Aether** (salariés, testeurs, jury) | Une commande `curl` : rien à compiler | Toutes seules, à chaque fusion sur `main` |
-| **Développer Aether** | Les commandes habituelles : `scripts/build-mac.sh`, `node server/index.mjs`, `open build/Aether.app` | En recompilant |
+| **Utiliser Aether** (dirigeants, salariés, testeurs, jury) | Une commande `curl`, puis on se connecte : rien à compiler, aucune adresse à taper | Toutes seules, à chaque fusion sur `main` |
+| **Développer Aether** | `scripts/build-mac.sh`, `node mock/server.mjs` (ou `backend/`), `open build/Aether.app` | En recompilant |
 
 ## Installer Aether sur un Mac
 
 Dans le Terminal :
 
 ```bash
-curl -fsSL https://github.com/Hyunsuke/Aether/releases/latest/download/install.sh | bash -s -- --jeton VOTRE_JETON
+curl -fsSL https://github.com/Hyunsuke/Aether/releases/latest/download/install.sh | bash
 ```
-
-Le jeton est affiché par la console Aether (voir plus bas « Récupérer le jeton »). Si le serveur n'est pas celui par défaut, ajoutez `--serveur https://adresse-du-serveur`.
 
 Résultat attendu, en 30 secondes, sans mot de passe :
 
 ```
 ✓ Aether.app → /Applications/Aether.app
 ✓ Hook       → ~/.aether/bin/aether-hook
-✓ Serveur    → https://aether.hyunsuke.fr (jeton accepté)
-✓ Claude Code → vérifié par Aether (~/.claude/settings.json)
+✓ Service    → https://aether.hyunsuke.fr
 ✓ Aether se lance à l'ouverture de session
 ✓ Mises à jour automatiques (toutes les 6 heures)
 ✓ Aether v2026.12.06-12 est installé.
 ```
 
-Ensuite, plus rien à faire : toutes les 6 heures, le Mac regarde s'il y a une nouvelle version et l'installe.
+Puis on relie le Mac à son entreprise, au choix :
+
+- **Le dirigeant** (ou l'associé, le prestataire) : icône Aether dans la barre de menus → e-mail et mot de passe → **Se connecter**. Pas encore de compte : **Créer un compte** ouvre `https://aether.hyunsuke.fr/inscription`.
+- **Un salarié** : il reçoit un e-mail d'invitation (console → Équipe → ajouter quelqu'un). Le lien ouvre une page avec un bouton **Ouvrir Aether** (Mac déjà installé) et la commande d'installation avec son code, à copier-coller :
+
+  ```bash
+  curl -fsSL https://github.com/Hyunsuke/Aether/releases/latest/download/install.sh | bash -s -- --code LE-CODE
+  ```
+
+  Le code s'entre aussi dans le menu Aether (**Rejoindre**).
+
+Dès que le Mac est relié, Claude Code passe par Aether. Toutes les 6 heures, le Mac regarde s'il y a une nouvelle version et l'installe.
 
 | Besoin | Commande (à ajouter après `bash -s --`) |
 |---|---|
-| Mettre à jour tout de suite | relancer la même commande, sans `--jeton` |
-| Changer de serveur | `--serveur https://… --jeton …` |
+| Mettre à jour tout de suite | relancer la même commande |
+| Relier avec un code d'invitation | `--code LE-CODE` |
+| Un autre service que celui par défaut | `--serveur https://…` |
 | Ne pas toucher à Claude Code | `--sans-claude` |
 | Pas de mise à jour automatique | `--sans-mise-a-jour` |
 | Une version précise | `--version v2026.12.06-12` |
-| Tout retirer | `--desinstaller` |
+| Tout retirer | `--desinstaller` (le dirigeant est prévenu : « Aether arrêté ») |
 
 Pourquoi `curl` et pas un lien de téléchargement : sans compte Apple Developer, l'application n'est pas notarisée par Apple. Téléchargée par un navigateur, macOS la bloque (« Apple n'a pas pu vérifier… ») ; téléchargée par `curl`, elle s'ouvre normalement. Avec un compte Apple Developer (99 $ par an), la release pourrait la signer et la notariser, et ce détour ne serait plus nécessaire.
 
-## Développer : les commandes habituelles
+### Qui peut arrêter Aether
 
-Rien ne change :
+- **Le salarié** ne peut pas suspendre Aether depuis l'app. Il peut quitter l'app ou la désinstaller (ses fichiers sont dans son dossier) : le dirigeant en est alors prévenu (poste « Aether arrêté » dans la console et sur son téléphone). L'en empêcher vraiment demande un outil de gestion des Mac (MDM).
+- **La direction** suspend Aether sur un poste dans la console : **Ordinateurs** → le poste → **Suspendre Aether**. Plus rien n'est bloqué sur ce Mac jusqu'à **Réactiver Aether** ; l'app y affiche « Suspendu par le dirigeant ». Le disjoncteur (tout couper) l'emporte toujours.
+
+## Développer : les commandes habituelles
 
 ```bash
 scripts/build-mac.sh
 ```
 
 ```bash
-node server/index.mjs
+node mock/server.mjs
 ```
+
+Le serveur factice parle le même contrat que le service (`docs/api/openapi.yaml`) : compte de démonstration `claire.morel@morel-expertise.example` / `demo-demo-demo`, code d'invitation `MOREL-DEMO`. Pour y relier l'app :
 
 ```bash
-open build/Aether.app
+AETHER_SERVEUR=http://localhost:4800 build/Aether.app/Contents/MacOS/AetherBar
 ```
 
-Les deux façons partagent `~/.aether/` (configuration et hook). Ce qu'il faut savoir :
+Ce qu'il faut savoir :
 
-- `node server/index.mjs` réécrit `~/.aether/config.json` vers le serveur local (`http://127.0.0.1:4747`) : le Mac parle alors au serveur local. Pour revenir au serveur en ligne : relancer la commande `curl` avec `--serveur` et `--jeton`.
+- L'adresse du service est gardée dans `~/.aether/config.json` dès que le Mac est relié. **Délier** (menu Aether) la retire, avec le jeton du poste.
 - `scripts/build-mac.sh` remplace le hook installé par celui qu'on vient de compiler. Il reste en place jusqu'à la prochaine release.
 - Si Aether est aussi installé dans `/Applications`, deux icônes peuvent apparaître dans la barre de menus : quittez-en une.
 - Sur un Mac de développement, le plus simple est de ne pas activer les mises à jour automatiques (`--sans-mise-a-jour`), ou de ne pas installer par `curl` du tout.
+- Le serveur du MVP (`server/`) ne parle pas ce contrat : l'app ne s'y relie plus.
 
-## Mettre le serveur en ligne sur un Mac mini (ex. aether.hyunsuke.fr)
+## Mettre le service en ligne sur un Mac mini (ex. aether.hyunsuke.fr)
 
-Le serveur tourne dans Docker sur le Mac mini, sur le **port 6000**. Le tunnel du Mac mini envoie `https://aether.hyunsuke.fr` vers `http://localhost:6000` : il est déjà en place et le script n'y touche pas. watchtower installe chaque nouvelle version tout seul.
+Tout tourne dans Docker sur le Mac mini, derrière le **port 6000** :
 
-Deux choses à faire à la main, une seule fois, puis une commande.
+| Conteneur | Rôle |
+|---|---|
+| `web` | La console (`/`), la page téléphone (`/telephone/`), et le relais vers le service (`/v1/…`), sur le port 6000 |
+| `backend` | Le service : comptes, entreprises, postes, décisions |
+| `postgres` | La base de données (comptes, mots de passe chiffrés, sessions…), dans un volume Docker |
+| `watchtower` | Installe chaque nouvelle version d'Aether dans les 5 minutes |
+
+Le tunnel du Mac mini envoie `https://aether.hyunsuke.fr` vers `http://localhost:6000` : il est déjà en place et rien n'y touche. Une seule adresse pour tout : le site, le téléphone et le service.
 
 ### 1. Installer Docker Desktop (une fois)
 
@@ -79,85 +101,90 @@ Le télécharger sur docker.com, l'installer, l'ouvrir une fois et accepter les 
 
 **Réglages Système** → **Utilisateurs et groupes** → **Ouvrir automatiquement la session en tant que** → votre compte. Sans cela, après un redémarrage ou une coupure de courant, Docker attend que quelqu'un ouvre la session. (Indisponible si FileVault est activé : le désactiver dans **Confidentialité et sécurité**, ou accepter d'ouvrir la session à la main après une coupure.)
 
-### 3. La commande
+### 3. Les e-mails (facultatif, recommandé)
 
-Dans le Terminal du Mac mini :
+Sans clé Brevo, aucun e-mail ne part (code de vérification, invitations). Pour les envoyer : créer un compte sur brevo.com, puis **SMTP & API** → **Clés API** → **Générer une clé**, et vérifier l'adresse d'expédition (**Expéditeurs**). Sur le Mac mini, dans le dossier où est `compose.yml`, créer un fichier `.env` :
+
+```bash
+BREVO_API_KEY=la-cle-brevo
+EMAIL_EXPEDITEUR=aether@votre-domaine.fr
+POSTGRES_PASSWORD=un-mot-de-passe-long
+```
+
+`POSTGRES_PASSWORD` se choisit **avant** le premier lancement (la base garde le premier). Ce fichier ne se met jamais dans Git, ni dans une issue ou une PR.
+
+Sans Brevo, le code de vérification s'affiche dans le journal du service :
+
+```bash
+docker compose logs backend | grep "votre code"
+```
+
+### 4. Lancer
+
+Dans le dossier où est `compose.yml` (le dossier `distribution/` du dépôt cloné, par exemple) :
+
+```bash
+git pull
+```
+
+```bash
+docker compose up -d --remove-orphans
+```
+
+Résultat attendu : quatre lignes `Started` (ou `Running`). `--remove-orphans` retire les conteneurs d'avant (serveur du MVP). Vérifier :
+
+```bash
+curl http://localhost:6000/health
+```
+
+Résultat attendu : `{"ok":true}`.
+
+Ou, en une commande qui règle aussi la veille et le démarrage de Docker (elle travaille dans `~/aether`) :
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Hyunsuke/Aether/main/distribution/mac-mini.sh | bash
 ```
 
-Il demande le mot de passe du Mac (pour empêcher la veille). Résultat attendu :
+### 5. Créer le compte du dirigeant
 
-```
-✓ Docker répond (Docker version …)
-✓ Docker Desktop démarrera à chaque ouverture de session
-✓ Veille désactivée, redémarrage automatique après une coupure de courant
-✓ La session s'ouvre toute seule au démarrage
-✓ compose.yml à jour dans ~/aether
-✓ Serveur Aether en route sur http://localhost:6000
-✓ Le tunnel de ce Mac est un service : il repart tout seul au démarrage
-✓ watchtower installera chaque nouvelle version dans les 5 minutes
-✓ https://aether.hyunsuke.fr répond depuis Internet
-```
-
-Suivis du jeton Aether, des adresses de la console et de la page téléphone, et de la commande d'installation à lancer sur chaque Mac de salarié.
-
-La ligne sur le tunnel n'apparaît que si c'est `cloudflared` qui tourne sur le Mac. S'il affiche « cloudflared tourne, mais pas comme service », le tunnel ne repartira pas après un redémarrage : l'installer en service (`sudo cloudflared service install`, ou `brew services start cloudflared` s'il vient de Homebrew).
+Ouvrir `https://aether.hyunsuke.fr/inscription`, remplir, entrer le code reçu par e-mail (ou lu dans le journal). Le compte créé est celui de la direction : il invite les autres depuis la console.
 
 C'est tout. Ensuite, sans rien faire :
 
-- le Mac mini redémarre → la session s'ouvre → Docker Desktop démarre → le serveur et watchtower repartent (`restart: unless-stopped`) ;
-- une PR fusionnée sur `main` → nouvelle image → watchtower la prend dans les 5 minutes.
+- le Mac mini redémarre → la session s'ouvre → Docker Desktop démarre → tout repart (`restart: unless-stopped`) ;
+- une PR fusionnée sur `main` → nouvelles images → watchtower les prend dans les 5 minutes, sans perdre les comptes (la base est dans le volume `aether-base`).
 
-Relancer la commande ne casse rien (elle remet tout d'aplomb et garde les données). Pour tout arrêter : ajouter `-s -- --arreter` après `bash`.
-
-Pour voir l'état à la main, dans `~/aether` : `docker compose ps` (les deux `Up`, `aether` `(healthy)`) et `docker compose logs`.
+Pour voir l'état : `docker compose ps` (`web` et `backend` `(healthy)`) et `docker compose logs backend`.
 
 ### Le port 6000 et les navigateurs
 
-Chrome, Safari et Firefox refusent d'ouvrir une adresse en `:6000` (port réservé à X11, « ERR_UNSAFE_PORT »), et `fetch` de Node aussi (« bad port ») : le healthcheck de l'image utilise donc `http.get`. Ce n'est pas gênant : on passe par `https://aether.hyunsuke.fr`, sans numéro de port. L'app Mac, le hook et `curl` utilisent `http://localhost:6000` sans problème, par exemple pour vérifier depuis le Mac mini :
+Chrome, Safari et Firefox refusent d'ouvrir une adresse en `:6000` (port réservé à X11, « ERR_UNSAFE_PORT ») : on passe par `https://aether.hyunsuke.fr`, sans numéro de port. `curl` utilise `http://localhost:6000` sans problème.
 
-```bash
-curl -I http://localhost:6000
-```
+### Pourquoi Caddy dans `web`
 
-Résultat attendu : `HTTP/1.1 302 Found`.
+La console et la page téléphone sont des fichiers (HTML, JS) ; le service est un programme Node. Caddy les sert à **une seule adresse et un seul port**, ce qu'exige un tunnel unique : il renvoie `/v1/…` au service, sert la page téléphone sous `/telephone/`, renvoie toute autre adresse vers la console (pages `/inscription`, `/installer`…), compresse, et transmet les attentes longues (le hook attend la décision du dirigeant) sans les couper. Sa configuration : `distribution/Caddyfile`. (Autre possibilité : faire servir ces fichiers par le service lui-même ; Caddy garde le service simple et ne coûte rien.)
 
-### Où les releases cherchent le serveur
+### Où les releases cherchent le service
 
-La variable du dépôt `AETHER_SERVEUR` (**Settings** → **Secrets and variables** → **Actions** → **Variables**) vaut `https://aether.hyunsuke.fr` : c'est le serveur par défaut d'`install.sh`, donc `--jeton` suffit dans la commande d'installation. Pour un autre domaine, changer cette variable.
+La variable du dépôt `AETHER_SERVEUR` (**Settings** → **Secrets and variables** → **Actions** → **Variables**) vaut `https://aether.hyunsuke.fr` : c'est le service par défaut d'`install.sh` et de l'app Mac. Personne n'a d'adresse à taper. Pour un autre domaine, changer cette variable.
 
-### Récupérer le jeton
+### À savoir
 
-Le script du Mac mini l'affiche à la fin. Sinon, sur le Mac mini, dans `~/aether` :
-
-```bash
-docker compose exec aether cat /data/config.json
-```
-
-La console est à `https://aether.hyunsuke.fr/console?k=LE_JETON` et la page téléphone à `https://aether.hyunsuke.fr/phone?k=LE_JETON`.
-
-### Un serveur sur un domaine : ce qui marche, ce qu'il faut savoir
-
-L'app Mac et le hook lisent l'adresse du serveur dans `~/.aether/config.json` : `https://aether.hyunsuke.fr` y est écrit par `install.sh`, et tout passe par là. Vérifié dans la CI avec un vrai serveur.
-
-- **HTTPS obligatoire** sur Internet : le tunnel le fournit. Il sert aussi à la page téléphone (alertes push).
-- **Pas de Cloudflare Access (page de connexion) devant le serveur** : le hook et l'app appellent `/api/…` sans navigateur et seraient bloqués. La protection, c'est le jeton.
-- **Si le serveur est en panne, le hook refuse toutes les actions des IA** sur tous les Mac (par prudence). Gardez la machine allumée ; watchtower redémarre le serveur après une mise à jour en quelques secondes.
-- **Un serveur = une entreprise** : tous les Mac partagent le même jeton. Le jeton se garde comme un mot de passe.
-- Les liens affichés au démarrage du serveur (`http://localhost…`, adresse Wi-Fi) et le lien des notifications ntfy restent locaux : utilisez les adresses `https://aether.hyunsuke.fr/…` ci-dessus. (À corriger dans `server/` avec une variable `AETHER_URL_PUBLIQUE`, côté Léo.)
-- Le hook ignore les proxys du système : sur un réseau d'entreprise qui impose un proxy, il ne joindrait pas le serveur.
+- **HTTPS obligatoire** sur Internet : le tunnel le fournit. Il sert aussi aux alertes push de la page téléphone.
+- **Pas de Cloudflare Access (page de connexion) devant le service** : le hook et l'app appellent `/v1/…` sans navigateur et seraient bloqués. La protection, ce sont les comptes et le jeton de chaque Mac.
+- **Si le service est en panne, le hook refuse toutes les actions des IA** sur tous les Mac (par prudence). Gardez le Mac mini allumé ; une mise à jour ne coupe que quelques secondes.
+- **Plusieurs entreprises** sur le même service : chacune a ses comptes, ses postes, ses règles.
+- Sauvegarde de la base : `docker compose exec postgres pg_dump -U aether aether > sauvegarde.sql`.
 
 ## Comment une release est faite
 
-À chaque fusion sur `main` qui touche `mac/`, `server/`, `distribution/` ou `scripts/build-mac.sh`, `.github/workflows/release.yml` :
+À chaque fusion sur `main` qui touche `mac/`, `backend/`, `console/`, `phone/`, `ui/`, `distribution/` ou `scripts/build-mac.sh`, `.github/workflows/release.yml` :
 
 1. compile l'app et le hook sur un Mac de GitHub, pour les Mac Intel et Apple (`distribution/construire-mac.sh`, qui part de `scripts/build-mac.sh`) ;
-2. publie l'image `ghcr.io/hyunsuke/aether-server` (amd64 et arm64) ;
+2. publie les images `ghcr.io/hyunsuke/aether-backend` et `ghcr.io/hyunsuke/aether-web` (amd64 et arm64) ;
 3. crée la release `vAAAA.MM.JJ-N` avec `Aether-mac.zip`, `install.sh` et `SHA256SUMS`, et la marque comme la dernière.
 
-Les Mac installés par `curl` la prennent dans les 6 heures ; le serveur, dans les 5 minutes.
+Les Mac installés par `curl` la prennent dans les 6 heures ; le Mac mini, dans les 5 minutes.
 
 Pour fabriquer l'archive sur son Mac, sans rien publier :
 
@@ -167,11 +194,11 @@ distribution/construire-mac.sh
 
 Résultat dans `build/release/`.
 
-## Le backend de Patrick
+Pour essayer tout le service sur son Mac (les images construites localement) puis le parcours complet, comme la CI :
 
-L'image publiée aujourd'hui est celle du serveur du MVP (`server/`). Dès que le backend (`backend/`, #10) aura un serveur qu'on peut lancer (`backend/package.json` avec un script `start`, ou `backend/src/index.ts`…), sans que personne n'ait à y penser :
-
-- la CI affiche un avertissement « Backend prêt à publier » sur chaque PR qui touche `backend/` ;
-- une issue « Publier l'image Docker du backend » est ouverte, assignée à Patrick et Henri, avec la liste des choses à faire.
-
-La détection est dans `.github/ci/backend-pret.sh`.
+```bash
+docker build -f distribution/backend.Dockerfile -t aether-backend:ci backend
+docker build -f distribution/web.Dockerfile -t aether-web:ci .
+cd distribution && AETHER_IMAGE_BACKEND=aether-backend:ci AETHER_IMAGE_WEB=aether-web:ci docker compose up -d
+../.github/ci/parcours-service.sh http://127.0.0.1:6000 .
+```

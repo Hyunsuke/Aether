@@ -137,3 +137,28 @@ test('enrolment: 30 tries per address every 15 minutes, then 429', async () => {
   assert.equal((await essai()).statusCode, 429);
   oublierEssais();
 });
+
+test('the leader suspends Aether on one Mac: its actions pass unchecked; an employee cannot; the breaker still wins', async () => {
+  const { id, headers: posteHeaders } = await enroler('Mac suspendu');
+  const lireEnv = () => app.inject({ method: 'POST', url: '/v1/actions', headers: posteHeaders,
+    payload: { agent: 'claude-code', dossier: '/Users/x', outil: 'Read', type: 'lecture', chemin: '/Users/x/projet/.env', envoye_le: new Date().toISOString() } });
+  const patch = (headers: Record<string, string>, protection_suspendue: boolean) =>
+    app.inject({ method: 'PATCH', url: `/v1/postes/${id}`, headers, payload: { protection_suspendue } });
+
+  assert.equal((await lireEnv()).json().etat, 'refusee');
+  const salarie = await personne(morel, 'salarie');
+  assert.equal((await patch(salarie.headers, true)).statusCode, 403);
+
+  const r = await patch(claire.headers, true);
+  assert.equal(r.statusCode, 200);
+  assert.equal(r.json().protection_suspendue, true);
+  assert.deepEqual([(await lireEnv()).json().etat, (await lireEnv()).json().decision_id], ['autorisee', null]);
+  assert.equal((await app.inject({ url: '/v1/postes/moi/commandes', headers: posteHeaders })).json().protection_suspendue, true);
+
+  await db.query('UPDATE organisations SET disjoncteur_ouvert = true WHERE id = $1', [morel]);
+  assert.equal((await lireEnv()).json().etat, 'refusee', 'disjoncteur ouvert : tout s’arrête, même un poste suspendu');
+  await db.query('UPDATE organisations SET disjoncteur_ouvert = false WHERE id = $1', [morel]);
+
+  assert.equal((await patch(claire.headers, false)).json().protection_suspendue, false);
+  assert.equal((await lireEnv()).json().etat, 'refusee');
+});
