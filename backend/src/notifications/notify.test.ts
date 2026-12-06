@@ -5,7 +5,7 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { creerNotifications, ErreurContenu, MemoireAlertes, verifierSansContenu, type DepsNotifications } from './notify.ts';
-import { genererClesVapid } from './webpush.ts';
+import { envoyerPush, genererClesVapid } from './webpush.ts';
 import type { AbonnementPush, Destinataire, NouvelleAlerte } from './types.ts';
 
 // ---------------------------------------------------------------- un faux téléphone abonné
@@ -214,4 +214,33 @@ test('aucun canal : « impossible », sans erreur, et l’alerte est tracée', a
   const r = await creerNotifications(d).notify('p-claire', alerte());
   assert.equal(r.etat, 'impossible');
   assert.equal(alertes.liste.length, 1);
+});
+
+test('un refus du service de notification est écrit dans le journal, sans l\u2019adresse secrète de l\u2019abonnement', async () => {
+  const ecdh = crypto.createECDH('prime256v1');
+  ecdh.generateKeys();
+  const abo: AbonnementPush = {
+    endpoint: 'https://web.push.apple.com/CLE-SECRETE-DE-L-ABONNEMENT',
+    keys: { p256dh: ecdh.getPublicKey().toString('base64url'), auth: crypto.randomBytes(16).toString('base64url') },
+  };
+  const refus = (async () => new Response('{"reason":"BadJwtToken"}', { status: 403 })) as unknown as typeof fetch;
+  const lignes: string[] = [];
+  const r = await envoyerPush(abo, { titre: 'x' }, genererClesVapid('mailto:contact@aether.example'), refus, (m) => lignes.push(m));
+  assert.equal(r, 'echec');
+  assert.equal(lignes.length, 1);
+  assert.match(lignes[0], /web\.push\.apple\.com/);
+  assert.match(lignes[0], /HTTP 403/);
+  assert.match(lignes[0], /BadJwtToken/);
+  assert.match(lignes[0], /mailto:contact@aether\.example/);
+  assert.ok(!lignes[0].includes('CLE-SECRETE'), 'l\u2019adresse secrète ne doit pas être écrite');
+});
+
+test('un envoi réussi n\u2019écrit rien dans le journal', async () => {
+  const ecdh = crypto.createECDH('prime256v1');
+  ecdh.generateKeys();
+  const abo: AbonnementPush = { endpoint: 'https://web.push.apple.com/x', keys: { p256dh: ecdh.getPublicKey().toString('base64url'), auth: crypto.randomBytes(16).toString('base64url') } };
+  const lignes: string[] = [];
+  const ok = (async () => new Response(null, { status: 201 })) as unknown as typeof fetch;
+  assert.equal(await envoyerPush(abo, {}, genererClesVapid(), ok, (m) => lignes.push(m)), 'envoyee');
+  assert.deepEqual(lignes, []);
 });

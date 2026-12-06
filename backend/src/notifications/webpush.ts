@@ -63,7 +63,7 @@ export function chiffrer(message: string, abo: AbonnementPush): Buffer {
 export type ResultatPush = 'envoyee' | 'abonnement_perime' | 'echec';
 
 /** Envoie une notification. `abonnement_perime` : le téléphone s'est désabonné, il faut l'oublier. */
-export async function envoyerPush(abo: AbonnementPush, donnees: unknown, cles: ClesVapid, fetchFn: typeof fetch = fetch): Promise<ResultatPush> {
+export async function envoyerPush(abo: AbonnementPush, donnees: unknown, cles: ClesVapid, fetchFn: typeof fetch = fetch, journal: (message: string) => void = console.warn): Promise<ResultatPush> {
   try {
     const res = await fetchFn(abo.endpoint, {
       method: 'POST',
@@ -78,8 +78,15 @@ export async function envoyerPush(abo: AbonnementPush, donnees: unknown, cles: C
       signal: AbortSignal.timeout(10_000),
     });
     if (res.status === 404 || res.status === 410) return 'abonnement_perime';
+    if (!res.ok) {
+      // Sans ça, un refus d'Apple ou de Google reste invisible : le service bascule sur l'email et personne ne sait pourquoi.
+      // On garde l'hôte, le code et le début de la réponse ; jamais l'adresse complète de l'abonnement (c'est un secret).
+      const corps = (await res.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 200);
+      journal(`[push] refusé par ${new URL(abo.endpoint).host} : HTTP ${res.status}${corps ? ` ${corps}` : ''} (sujet VAPID : ${cles.sujet})`);
+    }
     return res.ok ? 'envoyee' : 'echec';
-  } catch {
+  } catch (erreur) {
+    journal(`[push] envoi impossible vers ${new URL(abo.endpoint).host} : ${erreur instanceof Error ? erreur.message : String(erreur)}`);
     return 'echec';
   }
 }
