@@ -1,0 +1,27 @@
+# Mises à jour automatiques des dépendances : une PR groupée par dossier, chaque lundi.
+# La CI vérifie chaque PR ; il ne reste qu'à relire et fusionner.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci
+
+  - package-ecosystem: npm
+    directories: [/console, /phone, /.github/ci]
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      # Les mises à jour mineures et correctives ensemble ; une PR à part pour chaque version majeure.
+      mineures:
+        update-types: [minor, patch]
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: deps
