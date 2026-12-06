@@ -1,4 +1,6 @@
+import CryptoKit
 import Foundation
+import IOKit
 
 /// Le service Aether (backend/, docs/api/openapi.yaml) vu depuis le Mac :
 /// relier le poste à une entreprise, envoyer l'inventaire, lire les commandes.
@@ -44,11 +46,24 @@ public enum Service {
         (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "dev"
     }
 
+    /// Empreinte de ce Mac : sha256 (hex) de « aether: » + IOPlatformUUID. Toujours la même pour ce Mac,
+    /// elle ne révèle pas l'identifiant. Le service s'en sert pour garder une seule ligne par Mac.
+    /// Même calcul dans distribution/install.sh.
+    public static var identifiantMateriel: String? {
+        let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPlatformExpertDevice"))
+        guard service != 0 else { return nil }
+        defer { IOObjectRelease(service) }
+        guard let uuid = IORegistryEntryCreateCFProperty(service, "IOPlatformUUID" as CFString, kCFAllocatorDefault, 0)?
+            .takeRetainedValue() as? String, !uuid.isEmpty else { return nil }
+        return SHA256.hash(data: Data("aether:\(uuid)".utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
     /// Avec un code d'installation (lien d'invitation, ou console « Ajouter un ordinateur »).
     public static func rejoindre(code: String, config: AetherConfig) -> Result<AetherConfig, Erreur> {
         guard let base = config.base else { return .failure(Erreur("adresse du service invalide")) }
-        let corps: [String: Any] = ["code_installation": code.trimmingCharacters(in: .whitespacesAndNewlines),
+        var corps: [String: Any] = ["code_installation": code.trimmingCharacters(in: .whitespacesAndNewlines),
                                     "nom": nomDuPoste, "systeme": systeme, "version_agent": versionAgent]
+        if let id = identifiantMateriel { corps["identifiant_materiel"] = id }
         switch appel("POST", "v1/postes/enrolement", base: base, token: nil, corps: corps) {
         case .failure(let e): return .failure(e)
         case .success(let (code, data)):
@@ -122,13 +137,16 @@ public enum Service {
         /// Le dirigeant a suspendu Aether sur ce poste depuis la console.
         public var protectionSuspendue: Bool
         public var commandes: [[String: Any]]
-        /// 401 : le poste a été retiré dans la console.
+        /// 401 : le jeton n'est plus reconnu (remplacé par une nouvelle connexion de ce Mac, par exemple).
         public var retire: Bool
+        /// 410 : retiré de l'entreprise depuis la console. Aether lâche ce Mac.
+        public var libere: Bool = false
     }
 
     public static func commandes(config: AetherConfig) -> Commandes? {
         guard let base = config.base, config.relie,
               case .success(let (code, data)) = appel("GET", "v1/postes/moi/commandes", base: base, token: config.token, timeout: 5) else { return nil }
+        if code == 410 { return Commandes(disjoncteurOuvert: false, protectionSuspendue: false, commandes: [], retire: false, libere: true) }
         if code == 401 { return Commandes(disjoncteurOuvert: false, protectionSuspendue: false, commandes: [], retire: true) }
         guard code == 200, let r = json(data) else { return nil }
         return Commandes(disjoncteurOuvert: r["disjoncteur_ouvert"] as? Bool ?? false,

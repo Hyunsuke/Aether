@@ -34,12 +34,15 @@ export async function authenticate(req: FastifyRequest, reply: FastifyReply) {
   if (auth === 'public') return;
   const jeton = bearer(req);
   if (auth === 'poste') {
-    // A retired workstation loses its access.
     if (jeton) {
-      const { rows } = await db.query('SELECT id, organisation_id, nom FROM postes WHERE jeton_hash = $1 AND NOT retire', [sha256(jeton)]);
-      req.poste = rows[0] ?? null;
+      const { rows } = await db.query('SELECT id, organisation_id, nom, retire FROM postes WHERE jeton_hash = $1', [sha256(jeton)]);
+      // Retired from the console (the Mac, or its person leaving the team): Aether lets go of this Mac.
+      // 410, not 401: the app unhooks Claude Code and the hook lets every action through, instead of
+      // refusing everything as it does for an unknown token.
+      if (rows[0]?.retire) return reply.code(410).send({ erreur: 'Ce Mac a été retiré de l’entreprise : Aether ne contrôle plus ses IA.', code: 'poste_retire' });
+      if (rows[0]) req.poste = { id: rows[0].id, organisation_id: rows[0].organisation_id, nom: rows[0].nom };
     }
-    if (!req.poste) return reply.code(401).send({ erreur: 'Jeton de poste manquant ou retiré' });
+    if (!req.poste) return reply.code(401).send({ erreur: 'Jeton de poste manquant ou inconnu' });
     return;
   }
   if (jeton) {

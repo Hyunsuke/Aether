@@ -5,6 +5,8 @@ import { hasEmail, messageAjout, withCreatedPerson } from './equipe-state.ts';
 import type { LienInstallation, Organisation, Personne, Poste } from './types.ts';
 import { posteStatus, readSignalsAwaited, reconcileSignalsAwaited } from './postes-state.ts';
 
+const ROLES: Record<string, string> = { dirigeant: 'dirigeant', associe: 'associé', salarie: 'salarié', prestataire: 'prestataire' };
+
 type Mode = 'prestataire' | 'personnes' | 'accompagne';
 type Equipe = { progression: { proteges: number; prevus: number }; prestataire: Personne | null; personnes: Personne[]; postes: Poste[] };
 
@@ -49,6 +51,10 @@ export function EquipePage({ token, organisation, dirigeant }: { token: string; 
   const [busy, setBusy] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const addedEmails = useRef(new Set<string>());
+  // Retirer quelqu'un de l'équipe, après confirmation.
+  const [departTarget, setDepartTarget] = useState<Personne | null>(null);
+  const [departError, setDepartError] = useState('');
+  const departRef = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
     let active = true;
@@ -129,6 +135,22 @@ export function EquipePage({ token, organisation, dirigeant }: { token: string; 
     finally { setBusy(false); }
   }
 
+  async function retirerPersonne() {
+    const person = departTarget;
+    if (!person) return;
+    setBusy(true);
+    setDepartError('');
+    try {
+      await api.retirerPersonne(token, organisation.id, person.id);
+      setData((current) => current ? { ...current, personnes: current.personnes.filter((p) => p.id !== person.id) } : current);
+      departRef.current?.close();
+      setActionError('');
+      setFeedback(`${person.nom} ne fait plus partie de l'équipe. Aether ne contrôle plus les IA de ses ordinateurs : son Claude Code refonctionne comme avant, dans les secondes qui suivent.`);
+      setRefresh((value) => value + 1);
+    } catch (cause) { setDepartError(errorText(cause)); }
+    finally { setBusy(false); }
+  }
+
   if (loading && !data) return <section className="ae-carte home-loading" role="status">Chargement de l'équipe…</section>;
   if (loadError && !data) return <section className="ae-carte home-error" role="alert"><h2 className="ae-titre">L'équipe ne s'affiche pas</h2><p>{loadError}</p><button className="ae-bouton ae-bouton--principal" type="button" onClick={() => setRefresh((value) => value + 1)}>Réessayer</button></section>;
   if (!data) return null;
@@ -142,6 +164,7 @@ export function EquipePage({ token, organisation, dirigeant }: { token: string; 
   const progress = expectedCount > 0 ? Math.min(100, Math.round(100 * protectedCount / expectedCount)) : 0;
   const provider = data.prestataire ?? data.personnes.find((person) => person.role === 'prestataire') ?? null;
   const note = noteInformation(organisation.nom, dirigeant.nom, provider?.nom ?? null);
+  const autres = data.personnes.filter((person) => person.id !== dirigeant.id);
   const mailto = `mailto:?bcc=${encodeURIComponent(employees.map((person) => person.email).join(','))}&subject=${encodeURIComponent("Information sur l'installation d'Aether")}&body=${encodeURIComponent(note)}`;
 
   return <div className="team-page">
@@ -177,7 +200,10 @@ export function EquipePage({ token, organisation, dirigeant }: { token: string; 
       <div className="ae-carte team-members"><div className="team-members__heading"><h4 className="ae-titre">Lecture de la note</h4><button className="ae-bouton ae-bouton--discret" type="button" disabled={loading} onClick={() => setRefresh((value) => value + 1)}>{loading ? 'Actualisation…' : 'Actualiser'}</button></div>{employees.length ? <ul>{employees.map((person) => <li key={person.id}><span><strong>{person.nom}</strong><small>{person.email}</small></span><span className={`ae-statut ${person.note_lue_le ? 'ae-statut--ok' : 'ae-statut--a-regarder'}`}>{person.note_lue_le ? `Lue le ${dateLabel(person.note_lue_le)}` : 'Lecture en attente'}</span></li>)}</ul> : <p>Aucun salarié n'a encore été ajouté.</p>}</div>
     </section>
 
-    <section className="team-section" aria-labelledby="team-add-title"><div className="team-section-heading"><div><p className="ae-surtitre">L'équipe</p><h3 id="team-add-title" className="ae-titre">Ajouter une personne</h3></div></div><div className="ae-carte"><p>Ajoutez les personnes qui doivent recevoir la note et installer Aether.</p><form className="team-form" onSubmit={(event) => { void addPerson(event, 'salarie'); }}><label>Nom<input required autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} /></label><label>Adresse e-mail professionnelle<input type="email" required autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} /></label><button className="ae-bouton ae-bouton--principal" type="submit" disabled={busy}>{busy ? 'Ajout…' : 'Ajouter cette personne'}</button></form>{ajoute && <CodeInstallation lien={ajoute.lien} pour={ajoute.nom} emailEnvoye={ajoute.envoye} />}</div></section>
+    <section className="team-section" aria-labelledby="team-add-title"><div className="team-section-heading"><div><p className="ae-surtitre">L'équipe</p><h3 id="team-add-title" className="ae-titre">Ajouter une personne</h3></div></div><div className="ae-carte"><p>Ajoutez les personnes qui doivent recevoir la note et installer Aether.</p><form className="team-form" onSubmit={(event) => { void addPerson(event, 'salarie'); }}><label>Nom<input required autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} /></label><label>Adresse e-mail professionnelle<input type="email" required autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} /></label><button className="ae-bouton ae-bouton--principal" type="submit" disabled={busy}>{busy ? 'Ajout…' : 'Ajouter cette personne'}</button></form>{ajoute && <CodeInstallation lien={ajoute.lien} pour={ajoute.nom} emailEnvoye={ajoute.envoye} />}</div>
+      <div className="ae-carte team-members"><div className="team-members__heading"><h4 className="ae-titre">Les personnes de l'équipe</h4></div>{autres.length ? <ul>{autres.map((person) => { const macs = data.postes.filter((poste) => poste.personne?.id === person.id && poste.etat !== 'retire').length; return <li key={person.id}><span><strong>{person.nom}</strong><small>{person.email} · {ROLES[person.role] ?? person.role}{macs ? ` · ${macs} ordinateur${macs > 1 ? 's' : ''}` : ''}</small></span><button className="ae-bouton ae-bouton--discret" type="button" disabled={busy} onClick={() => { setDepartTarget(person); setDepartError(''); departRef.current?.showModal(); }}>Retirer de l'équipe</button></li>; })}</ul> : <p>Personne d'autre dans l'équipe pour l'instant.</p>}</div>
+    </section>
+    <dialog ref={departRef} className="ae-confirmation" aria-labelledby="depart-title" onClose={() => setDepartTarget(null)}><h2 id="depart-title">Retirer {departTarget?.nom} de l'équipe ?</h2><p>{departTarget?.nom} ne pourra plus se connecter à Aether. Aether arrête de contrôler les IA de ses ordinateurs : son Claude Code refonctionne comme avant Aether. L'historique de ses actions reste consultable dans les archives.</p>{departError && <p className="form-message form-message--error" role="alert">{departError}</p>}<div className="ae-confirmation__actions"><button className="ae-bouton ae-bouton--contour" type="button" disabled={busy} onClick={() => departRef.current?.close()}>Annuler</button><button className="ae-bouton ae-bouton--bloquer" type="button" disabled={busy} onClick={() => { void retirerPersonne(); }}>{busy ? 'Retrait…' : "Retirer de l'équipe"}</button></div></dialog>
 
     <section className="team-section" aria-labelledby="team-computers-title"><div className="team-section-heading"><div><p className="ae-surtitre">Installations remontées</p><h3 id="team-computers-title" className="ae-titre">Les ordinateurs de l'entreprise</h3></div><button className="ae-bouton ae-bouton--discret" type="button" disabled={loading} onClick={() => setRefresh((value) => value + 1)}>{loading ? 'Actualisation…' : 'Actualiser'}</button></div><div className="ae-carte team-computers">{data.postes.length ? <ul>{data.postes.map((poste) => { const status = posteStatus(poste, awaitingSignals[poste.id]); return <li key={poste.id}><span><strong>{poste.nom}</strong><small>{poste.personne?.nom ?? 'Utilisateur non attribué'} · {status.detail}</small></span><span className={`ae-statut ${status.className}`}>{status.label}</span></li>; })}</ul> : <p>Aucun ordinateur n'est encore installé.</p>}</div></section>
   </div>;

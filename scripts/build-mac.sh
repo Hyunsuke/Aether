@@ -10,7 +10,9 @@ BIN="$(swift build -c release --show-bin-path)"
 
 APP="$ROOT/build/Aether.app"
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+# Icône de l'app (dessinée par scripts/icone-mac.swift).
+cp "$ROOT/mac/Resources/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 cp "$BIN/AetherBar" "$APP/Contents/MacOS/AetherBar"
 # Le hook voyage aussi dans l'app : téléchargée seule (sans install.sh), elle l'installe elle-même.
 cp "$BIN/aether-hook" "$APP/Contents/MacOS/aether-hook"
@@ -23,6 +25,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>CFBundleDisplayName</key><string>Aether</string>
   <key>CFBundleIdentifier</key><string>fr.aether.mvp</string>
   <key>CFBundleExecutable</key><string>AetherBar</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>0.1.0</string>
   <key>CFBundleVersion</key><string>1</string>

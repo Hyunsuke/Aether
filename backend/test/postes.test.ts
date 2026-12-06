@@ -127,7 +127,10 @@ test('patch: leave, user change, retire revokes the token', async () => {
   assert.equal((await app.inject({ method: 'PATCH', url, headers: claire.headers, payload: { personne_id: etranger } })).statusCode, 400);
   assert.equal((await app.inject({ method: 'PATCH', url, headers: autre.headers, payload: { retirer: true } })).statusCode, 404);
   assert.equal((await app.inject({ method: 'PATCH', url, headers: claire.headers, payload: { retirer: true } })).json().etat, 'retire');
-  assert.equal((await envoyer(p, [ev('poste.signal', {})])).statusCode, 401);
+  // Retired: 410 (not 401) on every poste route, so the Mac lets go of Claude Code instead of refusing everything.
+  const retire = await envoyer(p, [ev('poste.signal', {})]);
+  assert.deepEqual([retire.statusCode, retire.json().code], [410, 'poste_retire']);
+  assert.equal((await app.inject({ url: '/v1/postes/moi/commandes', headers: p.headers })).statusCode, 410);
 });
 
 test('enrolment: 30 tries per address every 15 minutes, then 429', async () => {
@@ -161,4 +164,36 @@ test('the leader suspends Aether on one Mac: its actions pass unchecked; an empl
 
   assert.equal((await patch(claire.headers, false)).json().protection_suspendue, false);
   assert.equal((await lireEnv()).json().etat, 'refusee');
+});
+
+test('un Mac = une ligne : se reconnecter réutilise le poste du même Mac, avec un nouveau jeton', async () => {
+  const lien = (await app.inject({ method: 'POST', url: `/v1/postes/liens-installation?organisation_id=${morel}`, headers: claire.headers })).json();
+  const enrole = (identifiant_materiel?: string, nom = 'MacBook de Henri') => app.inject({ method: 'POST', url: '/v1/postes/enrolement', payload: { code_installation: lien.code_installation, nom, systeme: 'macOS 15.7', ...(identifiant_materiel ? { identifiant_materiel } : {}) } });
+  const empreinte = 'a'.repeat(64);
+  const avant = (await postes()).length;
+
+  const premier = (await enrole(empreinte)).json();
+  const second = (await enrole(empreinte, 'MacBook Pro de Henri')).json();
+  assert.equal(second.poste_id, premier.poste_id, 'même Mac, même ligne');
+  assert.equal((await postes()).length, avant + 1);
+  assert.equal((await postes()).find((p: { id: string }) => p.id === premier.poste_id).nom, 'MacBook Pro de Henri');
+  // Seule la dernière installation parle pour ce Mac.
+  assert.equal((await app.inject({ url: '/v1/postes/moi/commandes', headers: { authorization: `Bearer ${premier.jeton}` } })).statusCode, 401);
+  assert.equal((await app.inject({ url: '/v1/postes/moi/commandes', headers: { authorization: `Bearer ${second.jeton}` } })).statusCode, 200);
+
+  // Retiré puis relié : le même poste revient, avec son historique.
+  await app.inject({ method: 'PATCH', url: `/v1/postes/${premier.poste_id}`, headers: claire.headers, payload: { retirer: true } });
+  const retour = (await enrole(empreinte)).json();
+  assert.equal(retour.poste_id, premier.poste_id);
+  assert.notEqual((await postes()).find((p: { id: string }) => p.id === premier.poste_id).etat, 'retire');
+
+  // Un autre Mac, ou une ancienne app sans empreinte : une nouvelle ligne.
+  assert.notEqual((await enrole('b'.repeat(64))).json().poste_id, premier.poste_id);
+  assert.notEqual((await enrole()).json().poste_id, premier.poste_id);
+  // L'empreinte ne vaut que dans son entreprise.
+  const lienAutre = (await app.inject({ method: 'POST', url: `/v1/postes/liens-installation?organisation_id=${autreOrg}`, headers: autre.headers })).json();
+  const ailleurs = (await app.inject({ method: 'POST', url: '/v1/postes/enrolement', payload: { code_installation: lienAutre.code_installation, nom: 'MacBook de Henri', systeme: 'macOS', identifiant_materiel: empreinte } })).json();
+  assert.notEqual(ailleurs.poste_id, premier.poste_id);
+  // Pas n'importe quoi dans le champ.
+  assert.equal((await enrole('pas-une-empreinte')).statusCode, 400);
 });

@@ -113,6 +113,9 @@ test('departure: no more login, sessions or Mac; history kept; last leader stays
   assert.ok(!(await app.inject({ url: `/v1/personnes?${qo}`, headers: chef.headers })).json().some((p: { id: string }) => p.id === karim.id));
   const poste = (await app.inject({ url: `/v1/postes?${qo}`, headers: chef.headers })).json()[0];
   assert.equal(poste.personne, null);
+  assert.equal(poste.etat, 'retire', 'their Mac is released');
+  const apres = await app.inject({ method: 'POST', url: '/v1/actions', headers: { authorization: `Bearer ${mac.jeton}` }, payload: { agent: 'claude-code', dossier: '/x', outil: 'Bash', type: 'commande', commande: 'ls', envoye_le: new Date().toISOString() } });
+  assert.deepEqual([apres.statusCode, apres.json().code], [410, 'poste_retire'], 'Aether no longer controls their AI');
   assert.equal((await app.inject({ url: `/v1/actions?${qo}&archives=true`, headers: chef.headers })).json().actions[0].archivee, true);
   assert.equal((await depart(karim.id)).statusCode, 404, 'already gone');
 

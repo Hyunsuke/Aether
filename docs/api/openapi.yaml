@@ -269,7 +269,8 @@ paths:
       description: |
         Réservé au dirigeant ou au prestataire autorisé. La personne reste dans l'historique (décisions, actions)
         mais perd ses sessions et sa connexion, disparaît de `GET /v1/personnes` et ne reçoit plus de demandes.
-        Ses postes sont détachés et leur historique archivé. Un prestataire d'une autre organisation perd seulement
+        Ses postes sont détachés, retirés et leur historique archivé : Aether ne contrôle plus leurs IA (le jeton
+        de chacun reçoit 410 `poste_retire`, l'agent débranche son hook). Un prestataire d'une autre organisation perd seulement
         l'accès à celle-ci.
       parameters:
         - $ref: '#/components/parameters/OrganisationId'
@@ -323,6 +324,13 @@ paths:
                 nom: { type: string, example: Mac de Julie }
                 systeme: { type: string, example: macOS 15.7 }
                 version_agent: { type: string }
+                identifiant_materiel:
+                  type: string
+                  pattern: '^[0-9a-f]{64}$'
+                  description: |
+                    Empreinte du Mac (sha256 de « aether: » + IOPlatformUUID), jamais l'identifiant lui-même.
+                    Un Mac déjà enrôlé dans l'organisation garde sa ligne (même poste_id, nouveau jeton, l'ancien ne vaut
+                    plus rien, et il revient s'il avait été retiré) : se reconnecter ne crée pas un deuxième ordinateur.
       responses:
         '201':
           description: Poste enrôlé. Le jeton n'est donné qu'une fois
@@ -359,7 +367,7 @@ paths:
               properties:
                 en_conge_jusquau: { type: string, format: date, nullable: true }
                 personne_id: { type: string, nullable: true, description: Changement d'utilisateur (l'historique est archivé). null détache le poste sans le réaffecter }
-                retirer: { type: boolean }
+                retirer: { type: boolean, description: "true : Aether lâche ce poste. Son jeton reçoit 410 `poste_retire`, l'agent débranche son hook et l'IA refonctionne sans Aether." }
                 protection_suspendue: { type: boolean, description: "true : Aether n'arrête plus rien sur ce poste (toute action est autorisée) jusqu'à false. Le disjoncteur ouvert l'emporte toujours." }
       responses:
         '200':
@@ -707,7 +715,10 @@ components:
     jetonPoste:
       type: http
       scheme: bearer
-      description: Jeton propre au poste, obtenu à l'enrôlement
+      description: |
+        Jeton propre au poste, obtenu à l'enrôlement. 401 : jeton inconnu (l'agent refuse tout jusqu'à une nouvelle
+        connexion). 410 `{ code: poste_retire }` : poste retiré depuis la console, lui ou sa personne partie de l'équipe ;
+        l'agent cesse alors de contrôler les IA (hook débranché, actions laissées passer).
 
   parameters:
     OrganisationId: { name: organisation_id, in: query, required: true, schema: { type: string } }

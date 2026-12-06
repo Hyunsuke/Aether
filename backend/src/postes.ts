@@ -221,7 +221,7 @@ export function postesRoutes(app: FastifyInstance) {
 
   // ---------------------------------------------------------------- workstation side
 
-  app.post<{ Body: { code_installation: string; nom: string; systeme: string; version_agent?: string } }>(
+  app.post<{ Body: { code_installation: string; nom: string; systeme: string; version_agent?: string; identifiant_materiel?: string } }>(
     '/v1/postes/enrolement',
     {
       config: { auth: 'public' },
@@ -234,6 +234,8 @@ export function postesRoutes(app: FastifyInstance) {
             nom: { type: 'string', minLength: 1, maxLength: 200 },
             systeme: { type: 'string', maxLength: 100 },
             version_agent: { type: 'string', maxLength: 50 },
+            // sha256 (hex) of « aether: » + the Mac's IOPlatformUUID: the same Mac always gets the same row.
+            identifiant_materiel: { type: 'string', pattern: '^[0-9a-f]{64}$' },
           },
         },
       },
@@ -246,9 +248,22 @@ export function postesRoutes(app: FastifyInstance) {
       if (!lien.rowCount) return reply.code(404).send({ erreur: 'Code inconnu ou expiré' });
       // The token is shown once; only its hash is stored.
       const jeton = `poste_${randomBytes(32).toString('base64url')}`;
+      const organisationId = lien.rows[0].organisation_id;
+      // Already known in this organisation (reconnection, reinstall, retired then re-linked): same row, new token.
+      // The old token stops working, so only the latest installation speaks for this Mac.
+      if (b.identifiant_materiel) {
+        const { rows } = await db.query(
+          `UPDATE postes SET jeton_hash = $3, nom = $4, systeme = $5, version_agent = $6, retire = false, aether_arrete_le = NULL
+            WHERE id = (SELECT id FROM postes WHERE organisation_id = $1 AND identifiant_materiel = $2
+                         ORDER BY retire, dernier_signal_le DESC NULLS LAST LIMIT 1)
+            RETURNING id`,
+          [organisationId, b.identifiant_materiel, sha256(jeton), b.nom, b.systeme, b.version_agent ?? ''],
+        );
+        if (rows.length) return reply.code(201).send({ poste_id: rows[0].id, jeton });
+      }
       const { rows } = await db.query(
-        'INSERT INTO postes (organisation_id, nom, systeme, version_agent, jeton_hash) VALUES ($1, $2, $3, $4, $5) RETURNING id',
-        [lien.rows[0].organisation_id, b.nom, b.systeme, b.version_agent ?? '', sha256(jeton)],
+        'INSERT INTO postes (organisation_id, nom, systeme, version_agent, jeton_hash, identifiant_materiel) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id',
+        [organisationId, b.nom, b.systeme, b.version_agent ?? '', sha256(jeton), b.identifiant_materiel ?? null],
       );
       return reply.code(201).send({ poste_id: rows[0].id, jeton });
     },

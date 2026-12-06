@@ -52,7 +52,7 @@ function bearer(req) {
 }
 
 const sessionDe = (req) => db.sessions[bearer(req)] ?? null;
-const posteDe = (req) => db.postes.find((p) => p.jeton === bearer(req) && !p.retire) ?? null;
+const posteDe = (req) => db.postes.find((p) => p.jeton === bearer(req)) ?? null;
 // The password never leaves the mock, like mot_de_passe_hash in the real service.
 const sansMotDePasse = (p) => { if (!p) return p; const { mot_de_passe, ...reste } = p; return reste; };
 const personne = (pid) => sansMotDePasse(db.personnes.find((p) => p.id === pid));
@@ -280,7 +280,7 @@ route('POST', '/v1/personnes/{personne_id}/renvoyer', 'session', async (req, res
   console.log(`  invitation (factice) renvoyée à ${pers.email}`);
   send(res, 200, { invitation_envoyee: true });
 });
-// Départ : plus de session ni de Mac, historique archivé ; le dernier dirigeant reste.
+// Départ : plus de session, ses Mac sont libérés (Aether ne contrôle plus leurs IA), historique archivé ; le dernier dirigeant reste.
 route('POST', '/v1/personnes/{personne_id}/depart', 'session', async (req, res, p, b, s) => {
   if (!decideur(s)) return send(res, 403, { erreur: 'Seuls le dirigeant ou le prestataire peuvent le faire.' });
   if (p.personne_id === s) return send(res, 409, { erreur: 'Vous ne pouvez pas vous retirer vous-même.' });
@@ -291,6 +291,8 @@ route('POST', '/v1/personnes/{personne_id}/depart', 'session', async (req, res, 
   for (const [jeton, qui] of Object.entries(db.sessions)) if (qui === pers.id) delete db.sessions[jeton];
   for (const poste of db.postes.filter((x) => x.personne_id === pers.id)) {
     poste.personne_id = null;
+    poste.retire = true;
+    await m.majPoste(poste.id, { retire: true });
     for (const a of m.actions.values()) if (a.poste_id === poste.id) a.archivee_le ??= now();
   }
   m.personnesParOrg.set(db.organisation.id, (m.personnesParOrg.get(db.organisation.id) ?? []).filter((x) => x.id !== pers.id));
@@ -308,8 +310,15 @@ route('POST', '/v1/postes/liens-installation', 'session', async (req, res) => {
 });
 route('POST', '/v1/postes/enrolement', null, async (req, res, p, body) => {
   if (String(body.code_installation ?? '').toUpperCase() !== db.code_installation) return send(res, 404, { erreur: 'Code inconnu ou expiré' });
+  // Comme le service : le même Mac (même empreinte) garde sa ligne, avec un nouveau jeton.
+  const empreinte = typeof body.identifiant_materiel === 'string' && /^[0-9a-f]{64}$/.test(body.identifiant_materiel) ? body.identifiant_materiel : null;
+  const connu = empreinte && db.postes.find((x) => x.identifiant_materiel === empreinte);
+  if (connu) {
+    Object.assign(connu, { jeton: 'poste_' + id(), nom: body.nom, systeme: body.systeme, version_agent: body.version_agent ?? '', retire: false, aether_arrete_le: null });
+    return send(res, 201, { poste_id: connu.id, jeton: connu.jeton });
+  }
   const poste = { id: id(), organisation_id: db.organisation.id, personne_id: null, nom: body.nom, systeme: body.systeme, version_agent: body.version_agent ?? '', jeton: 'poste_' + id(),
-    dernier_signal_le: now(), en_conge_jusquau: null, retire: false, aether_arrete_le: null, agents_branches: [] };
+    dernier_signal_le: now(), en_conge_jusquau: null, retire: false, aether_arrete_le: null, agents_branches: [], identifiant_materiel: empreinte };
   db.postes.push(poste);
   suivre(poste);
   send(res, 201, { poste_id: poste.id, jeton: poste.jeton });
@@ -532,7 +541,12 @@ const server = http.createServer(async (req, res) => {
   const params = Object.fromEntries(r.keys.map((k, i) => [k, decodeURIComponent(m[i + 1])]));
   let qui = null;
   if (r.auth === 'session') { qui = sessionDe(req); if (!qui) return send(res, 401, { erreur: 'Session manquante' }); }
-  if (r.auth === 'poste') { qui = posteDe(req); if (!qui) return send(res, 401, { erreur: 'Jeton de poste manquant' }); }
+  if (r.auth === 'poste') {
+    qui = posteDe(req);
+    if (!qui) return send(res, 401, { erreur: 'Jeton de poste manquant' });
+    // Retiré depuis la console : Aether lâche ce Mac (comme le vrai serveur).
+    if (qui.retire) return send(res, 410, { erreur: 'Ce Mac a été retiré de l’entreprise : Aether ne contrôle plus ses IA.', code: 'poste_retire' });
+  }
   try {
     const body = ['POST', 'PUT', 'PATCH'].includes(req.method) ? await readBody(req) : {};
     await r.fn(req, res, params, body, qui, url);
