@@ -159,11 +159,14 @@ fi
 mkdir -p "$AETHER_DIR/bin"
 chmod 700 "$AETHER_DIR"
 CONFIG="$AETHER_DIR/config.json"
-[ -n "$serveur" ] || [ -f "$CONFIG" ] || serveur="$SERVEUR_PAR_DEFAUT"
+# Un jeton donné sans --serveur est celui du serveur par défaut (aether.hyunsuke.fr) : on y va, même si
+# l'ancienne configuration pointait ailleurs (par exemple le serveur local d'un Mac de développement).
+# Sans jeton ni --serveur (mise à jour), on garde la configuration telle quelle.
+if [ -z "$serveur" ] && { [ -n "$jeton" ] || [ ! -f "$CONFIG" ]; }; then serveur="$SERVEUR_PAR_DEFAUT"; fi
 serveur="${serveur%/}"
 
 if [ -n "$jeton" ] || [ -n "$serveur" ]; then
-  # Garder ce qui n'est pas donné (un jeton seul garde l'adresse, et inversement).
+  # Garder ce qui n'est pas donné (une adresse seule garde le jeton ; sans serveur par défaut, un jeton seul garde l'adresse).
   ancien_jeton="" ancien_serveur=""
   if [ -f "$CONFIG" ]; then
     ancien_jeton="$(sed -n 's/.*"token"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$CONFIG" | head -1)"
