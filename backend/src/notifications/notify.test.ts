@@ -228,7 +228,7 @@ test('un refus du service de notification est écrit dans le journal, sans l\u20
   const r = await envoyerPush(abo, { titre: 'x' }, genererClesVapid('mailto:contact@aether.example'), refus, (m) => lignes.push(m));
   assert.equal(r, 'echec');
   assert.equal(lignes.length, 1);
-  assert.match(lignes[0], /web\.push\.apple\.com/);
+  assert.ok(lignes[0].startsWith('[push] refusé par web.push.apple.com :'), lignes[0]);
   assert.match(lignes[0], /HTTP 403/);
   assert.match(lignes[0], /BadJwtToken/);
   assert.match(lignes[0], /mailto:contact@aether\.example/);
@@ -243,4 +243,12 @@ test('un envoi réussi n\u2019écrit rien dans le journal', async () => {
   const ok = (async () => new Response(null, { status: 201 })) as unknown as typeof fetch;
   assert.equal(await envoyerPush(abo, {}, genererClesVapid(), ok, (m) => lignes.push(m)), 'envoyee');
   assert.deepEqual(lignes, []);
+});
+
+test('une adresse d\u2019abonnement invalide donne « echec » et une ligne de journal, sans lever d\u2019erreur', async () => {
+  const abo = { endpoint: 'pas une adresse', keys: { p256dh: 'x', auth: 'y' } } as AbonnementPush;
+  const lignes: string[] = [];
+  assert.equal(await envoyerPush(abo, {}, genererClesVapid(), fetch, (m) => lignes.push(m)), 'echec');
+  assert.equal(lignes.length, 1);
+  assert.ok(lignes[0].startsWith('[push] envoi impossible vers adresse invalide :'), lignes[0]);
 });
