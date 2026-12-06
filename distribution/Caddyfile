@@ -25,6 +25,15 @@
 		}
 	}
 
+	# Site public : la démo de la facture piégée et le scan gratuit.
+	redir /demo /site/demo/ 308
+	redir /scan /site/scan/ 308
+	@pub path /site/* /ui/*
+	handle @pub {
+		root * /srv/pub
+		file_server
+	}
+
 	redir /telephone /telephone/ 308
 	handle_path /telephone/* {
 		root * /srv/telephone
