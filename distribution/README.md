@@ -219,6 +219,26 @@ Caddy est ce programme : il sert les fichiers, envoie `/v1/…` au service, renv
 
 Sans Caddy, il faudrait soit que le service serve lui-même les fichiers, soit plusieurs règles dans la configuration du tunnel plus un autre serveur de fichiers. Les deux marchent ; Caddy garde tout dans Docker, mis à jour par watchtower, et le tunnel reste une seule ligne : `aether.hyunsuke.fr → localhost:6000`.
 
+### Les notifications push n'arrivent pas (l'e-mail arrive à la place)
+
+L'e-mail « une action attend votre accord » part quand aucune notification push n'a abouti. Pour savoir pourquoi, sur le Mac mini, dans le dossier `distribution` :
+
+1. Faire un nouvel essai (une action retenue), puis lire la réponse d'Apple ou de Google :
+
+   ```bash
+   docker compose logs backend | grep "\[push\]"
+   ```
+
+   Résultat attendu : une ligne `[push] refusé par web.push.apple.com : HTTP 403 {"reason":"BadJwtToken"} (sujet VAPID : …)` par exemple. Aucune ligne : l'envoi n'a même pas été tenté (pas d'appareil enregistré, voir 3).
+2. Voir le sujet VAPID utilisé : c'est la fin de cette ligne. Par défaut, c'est l'adresse publique du service (`https://aether.hyunsuke.fr`). Pour un autre, ajouter dans `.env` une ligne `VAPID_SUJET=mailto:aether@hyunsuke.fr`, puis `docker compose up -d`.
+3. Voir les appareils enregistrés pour un compte :
+
+   ```bash
+   docker compose exec postgres psql -U aether -d aether -c "SELECT email, jsonb_array_length(coalesce(appareils_notification, '[]'::jsonb)) AS appareils FROM personnes WHERE email = 'vous@exemple.fr'"
+   ```
+
+   Résultat attendu : `appareils` vaut 1 ou plus. 0 : sur l'iPhone, rouvrir la page téléphone depuis l'écran d'accueil et réactiver les alertes.
+
 ### Où les releases cherchent le service
 
 La variable du dépôt `AETHER_SERVEUR` (**Settings** → **Secrets and variables** → **Actions** → **Variables**) vaut `https://aether.hyunsuke.fr` : c'est le service par défaut d'`install.sh` et de l'app Mac. Personne n'a d'adresse à taper. Pour un autre domaine, changer cette variable.
