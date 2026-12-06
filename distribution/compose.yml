@@ -1,7 +1,8 @@
-# Serveur Aether sur une machine à vous, joignable depuis Internet par un tunnel Cloudflare
-# (ex. https://aether.hyunsuke.fr), et mis à jour tout seul à chaque release.
+# Serveur Aether sur une machine à vous, sur le port 6000, mis à jour tout seul à chaque release.
+# L'adresse publique (ex. https://aether.hyunsuke.fr) vient d'un tunnel qui tourne sur la machine
+# et l'envoie vers http://localhost:6000.
 #
-#   Dans un dossier qui contient ce fichier et un fichier .env (CLOUDFLARE_TUNNEL_TOKEN=…) :
+#   Le plus simple : distribution/mac-mini.sh. À la main, dans le dossier de ce fichier :
 #   docker compose up -d
 #
 # Mode d'emploi complet (Mac mini, tunnel, port 6000) : distribution/README.md
@@ -11,7 +12,7 @@ services:
     image: ${AETHER_IMAGE:-ghcr.io/hyunsuke/aether-server:latest}
     restart: unless-stopped
     ports:
-      # Sur la machine : http://localhost:6000 (le tunnel, lui, passe par le réseau de Docker).
+      # http://localhost:6000 sur la machine : c'est là que le tunnel envoie l'adresse publique.
       - "6000:6000"
     volumes:
       # Jeton, configuration et journal : gardés d'une version à l'autre.
@@ -21,15 +22,6 @@ services:
       # AETHER_NTFY_TOPIC: "aether-un-nom-difficile-a-deviner"
     labels:
       - com.centurylinklabs.watchtower.enable=true
-
-  cloudflared:
-    image: cloudflare/cloudflared:latest
-    restart: unless-stopped
-    command: tunnel --no-autoupdate run
-    environment:
-      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?Donnez le jeton du tunnel Cloudflare}
-    depends_on:
-      - aether
 
   # Regarde toutes les 5 minutes si une nouvelle image est sortie, et relance le serveur avec.
   # (containrrr/watchtower est archivé depuis 2025 : ceci est son successeur maintenu.)
