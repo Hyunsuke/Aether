@@ -19,11 +19,12 @@ FROM caddy:2-alpine
 COPY distribution/Caddyfile /etc/caddy/Caddyfile
 COPY --from=construction /src/console/dist /srv/console
 COPY --from=construction /src/phone/dist /srv/telephone
-# Site public (démo de la facture, scan gratuit) : pages statiques, mêmes chemins que dans le dépôt
+# Site public (démo de la facture, scan gratuit, présentation) : pages statiques, mêmes chemins que dans le dépôt
 # (/site/demo/, /site/scan/) pour que « ../../ui/ » marche aussi sur le Mac.
 # Seulement les pages et ce qu'elles chargent : pas les README ni le lexique, qui sont internes.
 COPY site/demo/index.html /srv/pub/site/demo/
 COPY site/scan/index.html site/scan/resultat.html /srv/pub/site/scan/
+COPY site/pres/index.html site/pres/aether-pitch.pdf site/pres/diapo-*.jpg /srv/pub/site/pres/
 COPY ui/tokens.css ui/components.css ui/logo.svg /srv/pub/ui/
 EXPOSE 6000
 
