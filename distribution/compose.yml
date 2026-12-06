@@ -7,7 +7,8 @@
 # Mode d'emploi complet (Mac mini, tunnel, port 6000) : distribution/README.md
 services:
   aether:
-    image: ghcr.io/hyunsuke/aether-server:latest
+    # AETHER_IMAGE : seulement pour essayer une autre image (la CI essaie celle qu'elle vient de construire).
+    image: ${AETHER_IMAGE:-ghcr.io/hyunsuke/aether-server:latest}
     restart: unless-stopped
     ports:
       # Sur la machine : http://localhost:6000 (le tunnel, lui, passe par le réseau de Docker).

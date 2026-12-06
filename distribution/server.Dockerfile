@@ -25,8 +25,9 @@ VOLUME ["/data"]
 EXPOSE 6000
 
 # « / » renvoie vers la console : une réponse 302 suffit à dire que le serveur tourne.
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD node -e "fetch('http://127.0.0.1:' + process.env.AETHER_PORT + '/', { redirect: 'manual' }).then((r) => process.exit(r.status === 302 ? 0 : 1), () => process.exit(1))"
+# http.get et non fetch : fetch refuse le port 6000, comme les navigateurs (« bad port », réservé à X11).
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --start-interval=2s --retries=3 \
+  CMD node -e "require('http').get('http://127.0.0.1:' + process.env.AETHER_PORT + '/', (r) => process.exit(r.statusCode === 302 ? 0 : 1)).on('error', () => process.exit(1))"
 
 LABEL org.opencontainers.image.title="Aether server" \
       org.opencontainers.image.description="Serveur Aether : règles, validation sur le téléphone, journal, console web" \
