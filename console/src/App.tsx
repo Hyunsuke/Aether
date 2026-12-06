@@ -244,10 +244,10 @@ function AppShell({ account, onLogout, onForget }: { account: Account; onLogout:
         {isEmployee && <section className="ae-carte employee-space"><span className="ae-surtitre">Espace salarié</span><h1 className="ae-titre">Votre ordinateur est accompagné</h1><p>Le suivi de votre entreprise est réservé à votre responsable et à son prestataire informatique. Vous pouvez vous déconnecter depuis cette page.</p></section>}
         {!isEmployee && allowedPages.includes(page) && page !== 'accueil' && <div className="app-content__heading"><div><span className="ae-surtitre">{isProvider ? 'Vue prestataire' : 'Votre console'}</span><h1 className="ae-titre">{titles[page]}</h1></div><span className="app-user">{account.personne.nom}</span></div>}
         {isProvider && <p className="provider-note">Vous voyez uniquement les informations nécessaires au suivi de cette entreprise.</p>}
-        {page === 'accueil' && allowedPages.includes('accueil') && organisation && <HomePage key={organisation.id} token={account.token} organisationId={organisation.id} isProvider={isProvider} />}
+        {page === 'accueil' && allowedPages.includes('accueil') && organisation && <HomePage key={organisation.id} token={account.token} organisationId={organisation.id} isProvider={isProvider} onInstaller={allowedPages.includes('ordinateurs') ? () => setPage('ordinateurs') : undefined} />}
         {page === 'historique' && allowedPages.includes('historique') && organisation && <HistoriquePage key={organisation.id} token={account.token} organisationId={organisation.id} isProvider={isProvider} personneId={account.personne.id} />}
         {page === 'equipe' && allowedPages.includes('equipe') && organisation && <EquipePage key={organisation.id} token={account.token} organisation={organisation} dirigeant={account.personne} />}
-        {page === 'ordinateurs' && allowedPages.includes('ordinateurs') && organisation && <PostesPage key={organisation.id} token={account.token} organisation={organisation} />}
+        {page === 'ordinateurs' && allowedPages.includes('ordinateurs') && organisation && <PostesPage key={organisation.id} token={account.token} organisation={organisation} emailCompte={account.personne.email} />}
         {page === 'reglages' && allowedPages.includes('reglages') && organisation && <ReglagesPage key={organisation.id} token={account.token} organisation={organisation} role={account.personne.role} />}
       </main>
     </div>

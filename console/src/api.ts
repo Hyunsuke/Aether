@@ -141,9 +141,10 @@ export function createApi(baseUrl: string) {
       }, token);
       return publicDecision(response);
     },
-    ajouterPersonne: async (token: string, organisationId: string, values: Pick<Personne, 'nom' | 'email' | 'role'>): Promise<Personne> => {
-      const response = await request<Personne>(baseUrl, `/v1/personnes?organisation_id=${encodeURIComponent(organisationId)}`, { method: 'POST', body: JSON.stringify(values) }, token);
-      return publicPerson(response);
+    // invitation_envoyee : le service a envoyé l'e-mail d'invitation (salarié) avec son lien d'installation.
+    ajouterPersonne: async (token: string, organisationId: string, values: Pick<Personne, 'nom' | 'email' | 'role'>): Promise<Personne & { invitation_envoyee: boolean }> => {
+      const response = await request<Personne & { invitation_envoyee?: boolean }>(baseUrl, `/v1/personnes?organisation_id=${encodeURIComponent(organisationId)}`, { method: 'POST', body: JSON.stringify(values) }, token);
+      return { ...publicPerson(response), invitation_envoyee: response.invitation_envoyee === true };
     },
     postes: async (token: string, organisationId: string): Promise<Poste[]> => {
       const response = await request<Poste[]>(baseUrl, `/v1/postes?organisation_id=${encodeURIComponent(organisationId)}`, {}, token);

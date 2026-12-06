@@ -3,18 +3,10 @@
 import { useState, type ReactNode } from 'react';
 import logo from '../../ui/logo.svg';
 import { API_URL } from './api.ts';
+import { ChoixInstallation } from './Installation.tsx';
+import { codeValide } from './installation-state.ts';
 
-/** Le script d'installation de la dernière release (distribution/install.sh). */
-export const INSTALL_URL = 'https://github.com/Hyunsuke/Aether/releases/latest/download/install.sh';
-
-export function commandeInstallation(code: string): string {
-  return `curl -fsSL ${INSTALL_URL} | bash -s -- --code ${code}`;
-}
-
-/** Un code d'installation : lettres, chiffres et tirets (ex. MOREL-7K2QX9AB). */
-export function codeValide(code: string | null): code is string {
-  return !!code && /^[A-Z0-9-]{4,40}$/i.test(code);
-}
+export { codeValide, commandeInstallation, INSTALL_URL } from './installation-state.ts';
 
 function Cadre({ titre, children }: { titre: string; children: ReactNode }) {
   return <div className="auth-layout">
@@ -29,27 +21,14 @@ function Cadre({ titre, children }: { titre: string; children: ReactNode }) {
 }
 
 export function InstallerPage({ code }: { code: string | null }) {
-  const [copie, setCopie] = useState(false);
   if (!codeValide(code)) {
     return <Cadre titre="Lien incomplet">
       <p className="auth-lead">Ce lien d'installation n'a pas de code. Demandez un nouveau lien à la personne qui vous a invité.</p>
     </Cadre>;
   }
-  const commande = commandeInstallation(code);
-  async function copier() {
-    try { await navigator.clipboard.writeText(commande); setCopie(true); } catch { setCopie(false); }
-  }
   return <Cadre titre="Installer Aether sur ce Mac">
-    <p className="auth-lead">Deux minutes, sans mot de passe. Ce lien est valable 7 jours.</p>
-    <ol className="form-stack">
-      <li>Ouvrez le <strong>Terminal</strong> : Applications → Utilitaires → Terminal.</li>
-      <li>Collez cette commande, puis appuyez sur Entrée :
-        <pre className="ae-carte" style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-all', userSelect: 'all' }}>{commande}</pre>
-        <button className="ae-bouton ae-bouton--principal" type="button" onClick={copier}>{copie ? 'Copiée ✓' : 'Copier la commande'}</button>
-      </li>
-      <li>Aether apparaît dans la barre de menus, en haut de l'écran : c'est fini.</li>
-    </ol>
-    <p className="auth-lead">Aether est déjà installé ? <a className="ae-lien" href={`aether://rejoindre?code=${encodeURIComponent(code)}`}>Relier ce Mac</a>, ou saisissez le code <strong>{code}</strong> dans le menu Aether.</p>
+    <p className="auth-lead">Deux minutes. Ce lien est valable 7 jours. Choisissez une des deux façons :</p>
+    <ChoixInstallation code={code} />
   </Cadre>;
 }
 

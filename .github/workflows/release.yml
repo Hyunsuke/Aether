@@ -1,6 +1,7 @@
 # Release d'Aether, à chaque fusion sur main qui touche l'app Mac, le serveur ou la distribution.
 #
-#   Mac      Aether-mac.zip (Aether.app + aether-hook, universels Intel et Apple), install.sh, SHA256SUMS
+#   Mac      Aether-mac.zip (Aether.app + aether-hook, universels Intel et Apple), Aether.zip (l'app seule,
+#            à télécharger depuis un navigateur), install.sh, SHA256SUMS
 #            → Release GitHub ; « curl …/releases/latest/download/install.sh | bash » installe toujours la dernière.
 #   Service  images ghcr.io/<propriétaire>/aether-backend et aether-web :latest (+ :<version>, :sha-…),
 #            amd64 et arm64 → watchtower les récupère tout seul sur le Mac mini (distribution/compose.yml).
@@ -60,6 +61,11 @@ jobs:
           lipo -archs "$RUNNER_TEMP/x/Aether.app/Contents/MacOS/AetherBar" | grep -q "x86_64 arm64"
           lipo -archs "$RUNNER_TEMP/x/aether-hook" | grep -q "x86_64 arm64"
           codesign --verify "$RUNNER_TEMP/x/Aether.app"
+          # Aether.zip : l'app seule, avec le hook dedans (téléchargement depuis un navigateur).
+          mkdir -p "$RUNNER_TEMP/seule"
+          ditto -x -k build/release/Aether.zip "$RUNNER_TEMP/seule"
+          lipo -archs "$RUNNER_TEMP/seule/Aether.app/Contents/MacOS/aether-hook" | grep -q "x86_64 arm64"
+          codesign --verify --strict "$RUNNER_TEMP/seule/Aether.app"
           echo '{"tool_name":"Bash","tool_input":{"command":"ls"}}' | AETHER_HOME="$RUNNER_TEMP/vide" "$RUNNER_TEMP/x/aether-hook" | grep -q '"permissionDecision":"deny"'
           (cd build/release && shasum -a 256 -c SHA256SUMS)
       - uses: actions/upload-artifact@v7

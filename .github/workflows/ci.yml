@@ -298,6 +298,22 @@ jobs:
           export AETHER_HOME="$RUNNER_TEMP/vide"
           build/Aether.app/Contents/MacOS/AetherBar --scan > scan.json
           node -e 'const s = JSON.parse(require("fs").readFileSync("scan.json", "utf8")); for (const k of ["host", "flows"]) if (!(k in s)) { console.error("champ manquant : " + k); process.exit(1); } console.log("inventaire OK")'
+      - name: L'app téléchargée seule s'installe elle-même (hook, démarrage, mises à jour)
+        run: |
+          T="$RUNNER_TEMP/app-seule"
+          mkdir -p "$T/Downloads" "$T/Applications" "$T/agents"
+          ditto build/Aether.app "$T/Downloads/Aether.app"
+          ditto build/Aether.app "$T/Applications/Aether.app"
+          export AETHER_HOME="$T/aether" AETHER_LAUNCHAGENTS="$T/agents" AETHER_APPLICATIONS="$T/Applications"
+          # Lancée depuis Téléchargements : le hook est posé, le reste attend qu'elle soit dans Applications.
+          [ "$("$T/Downloads/Aether.app/Contents/MacOS/AetherBar" --preparer)" = a_deplacer ]
+          cmp "$T/aether/bin/aether-hook" build/Aether.app/Contents/MacOS/aether-hook
+          [ -f "$T/aether/brancher-claude" ] && [ -z "$(ls "$T/agents")" ]
+          # Depuis Applications : démarrage à l'ouverture de session et mises à jour, une seule fois.
+          [ "$("$T/Applications/Aether.app/Contents/MacOS/AetherBar" --preparer)" = pret ]
+          [ -f "$T/agents/fr.aether.app.plist" ] && [ -f "$T/agents/fr.aether.mise-a-jour.plist" ]
+          [ ! -f "$T/aether/installation-app" ]
+          [ "$("$T/Applications/Aether.app/Contents/MacOS/AetherBar" --preparer)" = pret ]
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
