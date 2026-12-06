@@ -12,17 +12,21 @@ export function fixture() {
     { id: 'p-karim', organisation_id: org.id, nom: 'Karim Benali', email: 'karim@morel-expertise.example', role: 'salarie', note_lue_le: ilYa(8000) },
     { id: 'p-lea', organisation_id: org.id, nom: 'Léa Roux', email: 'lea@morel-expertise.example', role: 'salarie', note_lue_le: null },
   ];
-  const poste = (idp, nom, personne_id, jeton, agents, signal) => ({
+  // etat is computed by Henri's etatDuPoste from these fields (mock/server.mjs), as in the real service.
+  const poste = (idp, nom, personne_id, jeton, agents, signal, arrete = null) => ({
     id: idp, organisation_id: org.id, personne_id, nom, systeme: 'macOS 15.7', version_agent: '0.2.0', jeton,
-    dernier_signal_le: ilYa(signal), etat: signal > 4 * 1440 ? 'silencieux' : 'actif', en_conge_jusquau: null, agents_branches: agents,
+    dernier_signal_le: ilYa(signal), en_conge_jusquau: null, retire: false, aether_arrete_le: arrete === null ? null : ilYa(arrete), agents_branches: agents,
   });
   const postes = [
     poste('poste-julie-id', 'Mac de Julie', 'p-julie', 'poste-julie', ['claude-code'], 3),
     poste('poste-karim-id', 'Mac de Karim', 'p-karim', 'poste-karim', ['claude-code', 'cursor'], 5),
-    poste('poste-lea-id', 'Mac de Léa', 'p-lea', 'poste-lea', [], 4 * 1440 + 60),
+    // Same start as the real demo (backend/src/demo.ts): Aether stopped on Léa's Mac two hours ago.
+    poste('poste-lea-id', 'Mac de Léa', 'p-lea', 'poste-lea', [], 125, 120),
   ];
   const ia = (idi, poste_id, cle, nom, editeur, categorie, indices, statut, pourquoi, correction, controle, details, fournisseurs = []) =>
-    ({ id: idi, poste_id, cle, nom, editeur, categorie, indices, statut, pourquoi, correction, controle, details_techniques: details, fournisseurs });
+    ({ id: idi, poste_id, organisation_id: org.id, cle, nom, editeur, categorie, indices, statut, pourquoi, correction, controle, details_techniques: details, fournisseurs,
+      premiere_vue_le: ilYa(9 * 1440), derniere_vue_le: ilYa(60), validee_par: statut === 'ok' ? 'p-claire' : null, validee_le: statut === 'ok' ? ilYa(8 * 1440) : null,
+      alerte_envoyee_le: ilYa(9 * 1440) });
   const ias = [
     ia('ia-1', 'poste-karim-id', 'ollama', 'Ollama · 3 modèles', 'Modèles locaux', 'modele_local', [1, 2, 4], 'a_regarder',
       'Une IA sur l’ordinateur de Karim est utilisable par tout le Wi-Fi du bureau', 'Limiter Ollama à cet ordinateur', 'detection_et_coupure',
@@ -42,27 +46,18 @@ export function fixture() {
     personnes,
     postes,
     ias,
-    actions: [],
-    decisions: [],
-    commandes: [],
     connexions: [],
     abonnements: [],
     scans: [],
     evenements_vus: new Set(),
     code_installation: 'MOREL-DEMO',
     sessions: { 'session-claire': 'p-claire', 'session-bertin': 'p-bertin' },
+    // Un autre client a ajouté Bertin : invitation à accepter depuis la console (/invitations).
+    invitations: [{ personne_id: 'p-bertin', organisation: { id: 'org-durand', nom: 'Pharmacie Durand', metier: 'pharmacie', postes_prevus: 4, disjoncteur_ouvert: false, demo: true }, acceptee_le: null }],
     reglages: {
       qui_decide: 'dirigeant', delai_minutes: 15, sans_reponse: 'bloquer',
       heures_calmes: { debut: '19:00', fin: '08:00', week_end: true },
-      toujours_bloque: ['envoi_externe', 'suppression_massive'], destinataires_rapport: ['p-claire'],
+      toujours_bloque: [], destinataires_rapport: ['p-claire'],
     },
-    regles: [
-      { cle: 'config_hooks', libelle: 'Modifier la configuration d’Aether ou des hooks', verdict: 'bloque', reglable: false },
-      { cle: 'secrets', libelle: 'Lecture des secrets (.env, clés SSH, mots de passe)', verdict: 'bloque', reglable: false },
-      { cle: 'envoi_externe', libelle: 'Envoyer des documents clients vers une adresse ou un site inconnu', verdict: 'a_regarder', reglable: true },
-      { cle: 'suppression_massive', libelle: 'Supprimer plus de 50 fichiers d’un coup', verdict: 'a_regarder', reglable: true },
-      { cle: 'commande_destructrice', libelle: 'Commandes destructrices ou avec privilèges', verdict: 'a_regarder', reglable: false },
-      { cle: 'outil_mcp_sensible', libelle: 'Outils qui envoient, publient ou suppriment', verdict: 'a_regarder', reglable: false },
-    ],
   };
 }
