@@ -20,7 +20,6 @@ export function buildApp() {
   app.register(cors, { origin: true });
   app.decorateRequest('personne', null);
   app.decorateRequest('poste', null);
-  app.addHook('preHandler', authenticate);
   // ErreurDecision (Henri's modules) carries its HTTP code in statut.
   app.setErrorHandler((err: { statusCode?: number; statut?: number; message: string }, req, reply) => {
     const status = err.statut ?? err.statusCode ?? 500;
@@ -43,6 +42,8 @@ export function buildApp() {
 
   // The routes are registered after the rate limit (plugins load in order), in a child context.
   app.register(async (app) => {
+    // Authentication runs after the rate limit (onRequest), so a flood never reaches the database.
+    app.addHook('preHandler', authenticate);
     app.get('/health', { config: { auth: 'public' } }, async () => ({ ok: true }));
 
     app.get('/v1/moi', async (req) => {

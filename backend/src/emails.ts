@@ -23,7 +23,7 @@ function enHtml({ texte, lien }: Email) {
 
 // Returns true when the email was accepted for delivery; never throws.
 // Addresses and subjects come from users: no line break may reach the logs (log injection).
-const pourJournal = (v: unknown) => String(v).replace(/[\r\n\u2028\u2029]+/g, ' ');
+const pourJournal = (v: unknown) => String(v).replace(/\n|\r/g, ' ').replace(/\u2028|\u2029/g, ' ');
 
 export async function envoyerEmail(m: Email): Promise<boolean> {
   const cle = process.env.BREVO_API_KEY;
