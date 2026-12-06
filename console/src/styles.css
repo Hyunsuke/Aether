@@ -287,6 +287,18 @@ button { cursor: pointer; }
 .computers-stopped p { margin: 5px 0 0; color: #742d2d; font-size: 13px; line-height: 1.5; }
 .computers-stopped .ae-bouton { flex-shrink: 0; }
 .computers-list { display: flex; flex-direction: column; gap: 18px; }
+.computers-overview { display: flex; flex-direction: column; gap: 18px; }
+.computers-overview h3 { margin: 0; font-size: 24px; }
+.computers-overview__chiffres { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0; }
+.computers-overview__chiffres div { border: 1px solid var(--ae-lilas-pale); border-radius: 12px; padding: 12px 14px; }
+.computers-overview__chiffres dt { color: var(--ae-ardoise); font-size: 14px; }
+.computers-overview__chiffres dd { margin: 4px 0 0; font-size: 28px; font-weight: 600; color: var(--ae-nuit); }
+.computers-overview__alerte { background: var(--ae-corail-pale); border-color: transparent !important; }
+.computers-overview__table { overflow-x: auto; }
+.computers-overview table { width: 100%; border-collapse: collapse; font-size: 15px; }
+.computers-overview th, .computers-overview td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--ae-lilas-pale); white-space: nowrap; }
+.computers-overview thead th { color: var(--ae-ardoise); font-weight: 500; font-size: 13px; }
+.computers-overview tbody th { font-weight: 600; }
 .computers-list__heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .computers-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .computers-card { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 19px; border: 1px solid var(--ae-trait); border-radius: 11px; background: #fff; }
@@ -340,6 +352,7 @@ button { cursor: pointer; }
   .settings-choice-grid { grid-template-columns: 1fr; }
   .settings-choice { min-height: 0; }
   .computers-cards { grid-template-columns: 1fr; }
+  .computers-overview__chiffres { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .computers-add .team-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 680px) {

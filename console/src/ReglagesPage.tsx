@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api } from './api.ts';
-import { PostesPage } from './PostesPage.tsx';
 import { settingsEqual, validateReglages } from './reglages-state.ts';
 import type { Organisation, Personne, Regle, Reglages, Role } from './types.ts';
 
@@ -8,7 +7,7 @@ function errorText(cause: unknown): string {
   return cause instanceof Error ? cause.message : "Aether n'a pas pu le faire. Réessayez dans un instant.";
 }
 
-function Preferences({ token, organisation, peopleVersion }: { token: string; organisation: Organisation; peopleVersion: number }) {
+function Preferences({ token, organisation }: { token: string; organisation: Organisation }) {
   const [saved, setSaved] = useState<Reglages | null>(null);
   const [draft, setDraft] = useState<Reglages | null>(null);
   const [rules, setRules] = useState<Regle[]>([]);
@@ -35,13 +34,6 @@ function Preferences({ token, organisation, peopleVersion }: { token: string; or
     }).catch((cause) => { if (active) { setLoadError(errorText(cause)); setLoading(false); } });
     return () => { active = false; };
   }, [token, organisation.id, refresh]);
-
-  useEffect(() => {
-    if (!peopleVersion) return;
-    let active = true;
-    api.personnes(token, organisation.id).then((persons) => { if (active) setPeople(persons); }).catch((cause) => { if (active) setLoadError(`La liste des destinataires n’a pas pu être actualisée : ${errorText(cause)}`); });
-    return () => { active = false; };
-  }, [token, organisation.id, peopleVersion]);
 
   function update(patch: Partial<Reglages>) {
     setDraft((current) => current && { ...current, ...patch });
@@ -118,7 +110,7 @@ function Preferences({ token, organisation, peopleVersion }: { token: string; or
 
       <section className="ae-carte settings-section" aria-labelledby="rules-title"><div><h3 id="rules-title" className="ae-titre">Actions toujours bloquées</h3><p>Choisissez les protections réglables. Leur application aux actions reste à confirmer dans cette démo.</p></div><div className="settings-check-list">{configurableRules.map((rule) => <label key={rule.cle}><input type="checkbox" checked={draft.toujours_bloque.includes(rule.cle)} onChange={() => toggleRule(rule.cle)} /><span>{rule.libelle}</span></label>)}</div></section>
 
-      <section className="ae-carte settings-section" aria-labelledby="report-title"><div><h3 id="report-title" className="ae-titre">Rapport du lundi</h3><p>Choisissez les destinataires prévus pour le résumé de la semaine.</p></div><div className="settings-check-list">{recipients.map((person) => <label key={person.id}><input type="checkbox" checked={draft.destinataires_rapport.includes(person.id)} onChange={() => toggleRecipient(person.id)} /><span>{person.nom} <small>· {person.role === 'prestataire' ? 'prestataire' : person.role === 'associe' ? 'associé' : 'direction'}</small></span></label>)}</div><p className="settings-hint">Pour ajouter un associé, créez sa fiche dans l’onglet Ordinateurs, puis actualisez ces préférences.</p></section>
+      <section className="ae-carte settings-section" aria-labelledby="report-title"><div><h3 id="report-title" className="ae-titre">Rapport du lundi</h3><p>Choisissez les destinataires prévus pour le résumé de la semaine.</p></div><div className="settings-check-list">{recipients.map((person) => <label key={person.id}><input type="checkbox" checked={draft.destinataires_rapport.includes(person.id)} onChange={() => toggleRecipient(person.id)} /><span>{person.nom} <small>· {person.role === 'prestataire' ? 'prestataire' : person.role === 'associe' ? 'associé' : 'direction'}</small></span></label>)}</div><p className="settings-hint">Pour ajouter un associé, créez sa fiche dans la page Ordinateurs.</p></section>
     </fieldset>
     <div className="settings-footer"><button className="ae-bouton ae-bouton--contour" type="button" disabled={!dirty || busy} onClick={() => { setDraft(saved); setSaveError(''); }}>Annuler les modifications</button><button className="ae-bouton ae-bouton--principal" type="submit" disabled={busy || !dirty}>{busy ? 'Enregistrement…' : 'Enregistrer les réglages'}</button></div>
     <dialog ref={confirmRef} className="ae-confirmation" aria-labelledby="allow-title"><h2 id="allow-title">Laisser passer sans réponse ?</h2><p>Une action déjà refusée ne sera pas rejouée automatiquement. La personne devra la redemander. Confirmez ce choix seulement si vous acceptez qu'une demande non tranchée puisse être laissée passer à l'avenir.</p><div className="ae-confirmation__actions"><button className="ae-bouton ae-bouton--contour" type="button" onClick={() => confirmRef.current?.close()}>Annuler</button><button className="ae-bouton ae-bouton--principal" type="button" onClick={() => { void save(); }}>Confirmer et enregistrer</button></div></dialog>
@@ -126,8 +118,7 @@ function Preferences({ token, organisation, peopleVersion }: { token: string; or
 }
 
 export function ReglagesPage({ token, organisation, role }: { token: string; organisation: Organisation; role: Role }) {
-  const [tab, setTab] = useState<'preferences' | 'ordinateurs'>('preferences');
-  const [peopleVersion, setPeopleVersion] = useState(0);
   if (role !== 'dirigeant' && role !== 'associe') return <p role="alert">Ces réglages sont réservés à la direction.</p>;
-  return <div className="settings-page"><div className="settings-tabs" role="tablist" aria-label="Réglages et ordinateurs"><button id="preferences-tab" type="button" role="tab" aria-controls="preferences-panel" aria-selected={tab === 'preferences'} onClick={() => setTab('preferences')}>Préférences</button><button id="ordinateurs-tab" type="button" role="tab" aria-controls="ordinateurs-panel" aria-selected={tab === 'ordinateurs'} onClick={() => setTab('ordinateurs')}>Ordinateurs</button></div><div id="preferences-panel" role="tabpanel" aria-labelledby="preferences-tab" hidden={tab !== 'preferences'}><Preferences token={token} organisation={organisation} peopleVersion={peopleVersion} /></div><div id="ordinateurs-panel" role="tabpanel" aria-labelledby="ordinateurs-tab" hidden={tab !== 'ordinateurs'}><PostesPage token={token} organisation={organisation} onPersonAdded={() => setPeopleVersion((value) => value + 1)} /></div></div>;
+  // La liste des personnes est relue à chaque ouverture de cette page : un associé ajouté dans Ordinateurs y apparaît.
+  return <div className="settings-page"><Preferences token={token} organisation={organisation} /></div>;
 }

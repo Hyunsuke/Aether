@@ -7,8 +7,11 @@
 #   1. vérifie Docker et le démarre au besoin ;
 #   2. fait démarrer Docker à l'ouverture de session et empêche la veille (mot de passe du Mac demandé) ;
 #   3. télécharge compose.yml dans ~/aether ;
-#   4. lance le serveur (port 6000) et watchtower, attend que le serveur réponde, et vérifie l'adresse publique ;
-#   5. affiche le jeton Aether, les adresses et la commande d'installation pour les Mac des salariés.
+#   4. lance le service (site sur le port 6000, service, base de données) et watchtower, attend qu'il
+#      réponde, et vérifie l'adresse publique ;
+#   5. affiche l'adresse où créer le compte du dirigeant.
+#
+# Les réglages (clé Brevo pour les e-mails, mot de passe de la base) vont dans ~/aether/.env : voir distribution/README.md.
 #
 # Options :
 #   --sans-reglages        ne touche ni à la veille ni au démarrage de Docker
@@ -30,7 +33,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --sans-reglages) REGLAGES=0; shift ;;
     --arreter) ARRETER=1; shift ;;
-    -h|--help) sed -n '2,19p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
     *) echo "Option inconnue : $1 (voir --help)" >&2; exit 2 ;;
   esac
 done
@@ -57,7 +60,7 @@ ok "Docker répond ($(docker --version | sed 's/,.*//'))"
 if [ "$ARRETER" = 1 ]; then
   [ -f "$DOSSIER/compose.yml" ] || echec "Rien à arrêter : $DOSSIER/compose.yml n'existe pas."
   (cd "$DOSSIER" && docker compose down)
-  ok "Serveur et watchtower arrêtés. Les données restent (volume aether-donnees). Pour relancer : cette même commande sans --arreter."
+  ok "Aether et watchtower arrêtés. Les comptes restent (volume aether-base). Pour relancer : cette même commande sans --arreter."
   exit 0
 fi
 
@@ -108,23 +111,25 @@ curl -fsSL "$COMPOSE_URL" -o compose.yml.nouveau
 mv compose.yml.nouveau compose.yml
 ok "compose.yml à jour dans $DOSSIER"
 
-# Ancienne installation avec cloudflared dans Docker : son jeton ne sert plus (--remove-orphans retire le conteneur).
-rm -f .env
-
 # ---------------------------------------------------------------- 4. Lancer
 
 # Sans réseau, on repart avec les images déjà là.
 docker compose pull --quiet --ignore-pull-failures
+# --remove-orphans : retire les conteneurs d'avant (serveur du MVP, cloudflared).
 docker compose up -d --remove-orphans
-echo "Attente du serveur Aether…"
+echo "Attente d'Aether (la première fois, la base de données se crée)…"
 etat=""
-for _ in $(seq 1 45); do
-  etat="$(docker inspect --format '{{.State.Health.Status}}' "$(docker compose ps -q aether)" 2>/dev/null || true)"
-  [ "$etat" = healthy ] && break
+for _ in $(seq 1 60); do
+  etat="$(docker inspect --format '{{.State.Health.Status}}' "$(docker compose ps -q web)" 2>/dev/null || true)"
+  [ "$etat" = healthy ] && [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 http://127.0.0.1:6000/health)" = 200 ] && break
+  etat="${etat:-démarrage}"
   sleep 2
 done
-[ "$etat" = healthy ] || { docker compose logs --tail 30 aether >&2; echec "Le serveur ne répond pas (état : ${etat:-inconnu}). Journal ci-dessus."; }
-ok "Serveur Aether en route sur http://localhost:6000"
+if [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 http://127.0.0.1:6000/health)" != 200 ]; then
+  docker compose logs --tail 30 backend web >&2
+  echec "Aether ne répond pas sur http://localhost:6000 (état : ${etat:-inconnu}). Journal ci-dessus."
+fi
+ok "Aether en route sur http://localhost:6000 (site, service et base de données)"
 
 # Le tunnel de ce Mac doit lui aussi repartir après un redémarrage.
 if [ "$(uname)" = Darwin ] && pgrep -x cloudflared >/dev/null 2>&1; then
@@ -143,11 +148,9 @@ fi
 
 # ---------------------------------------------------------------- 5. Résumé
 
-JETON="$(docker compose exec -T aether cat /data/config.json | sed -n 's/.*"token" *: *"\([^"]*\)".*/\1/p')"
-
 code=""
 for _ in $(seq 1 10); do
-  code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$URL_PUBLIQUE/api/state" -H "x-aether-token: $JETON" || true)"
+  code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$URL_PUBLIQUE/health" || true)"
   [ "$code" = 200 ] && break
   sleep 3
 done
@@ -157,18 +160,22 @@ else
   attention "$URL_PUBLIQUE ne répond pas (code ${code:-aucun}). Votre tunnel doit tourner sur ce Mac et envoyer cette adresse vers http://localhost:6000."
 fi
 
+if grep -qs '^BREVO_API_KEY=.' .env; then
+  ok "E-mails envoyés par Brevo"
+else
+  attention "Pas de clé Brevo dans $DOSSIER/.env : les e-mails ne partent pas. Le code de vérification s'affiche avec : cd $DOSSIER && docker compose logs backend | grep 'votre code'"
+fi
+
 cat <<FIN
 
 ──────────────────────────────────────────────────────────────
  Aether est en ligne. Plus rien à faire sur ce Mac.
 
- Jeton Aether (à garder comme un mot de passe) : $JETON
-
- Console          : $URL_PUBLIQUE/console?k=$JETON
- Page téléphone   : $URL_PUBLIQUE/phone?k=$JETON
-
- Sur chaque Mac de salarié, dans le Terminal :
-   curl -fsSL $INSTALL_URL | bash -s -- --jeton $JETON
+ 1. Créez le compte du dirigeant : $URL_PUBLIQUE/inscription
+ 2. Sur votre Mac (et ceux des salariés), dans le Terminal :
+      curl -fsSL $INSTALL_URL | bash
+    puis menu Aether (barre de menus) → « Se connecter ».
+    Ou : console → Équipe → inviter quelqu'un, il reçoit son lien.
 
  Relancer ce script plus tard ne casse rien. Pour tout arrêter :
    curl -fsSL https://raw.githubusercontent.com/Hyunsuke/Aether/main/distribution/mac-mini.sh | bash -s -- --arreter

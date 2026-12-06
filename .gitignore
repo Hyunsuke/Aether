@@ -2,3 +2,8 @@
 mac/.build/
 build/
 node_modules/
+
+# Réglages et secrets locaux (distribution/.env sur le Mac mini) : jamais dans Git.
+.env
+.env.*
+!.env.example

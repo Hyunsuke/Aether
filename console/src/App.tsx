@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import logo from '../../ui/logo.svg';
 import { visiblePages, type Page } from './access.ts';
+import { PostesPage } from './PostesPage.tsx';
 import { api, type Inscription } from './api.ts';
 import { HomePage } from './HomePage.tsx';
 import { EquipePage } from './EquipePage.tsx';
@@ -210,9 +211,9 @@ function AppShell({ account, onLogout, onForget }: { account: Account; onLogout:
   const isProvider = account.personne.role === 'prestataire';
   const isEmployee = account.personne.role === 'salarie';
   const allowedPages = visiblePages(account.personne.role);
-  const labels: Record<Page, string> = { accueil: 'Accueil', historique: 'Historique', equipe: 'Équipe', reglages: 'Réglages' };
+  const labels: Record<Page, string> = { accueil: 'Accueil', historique: 'Historique', equipe: 'Équipe', ordinateurs: 'Ordinateurs', reglages: 'Réglages' };
   const pages = allowedPages.map((id) => ({ id, label: labels[id] }));
-  const titles: Record<Page, string> = { accueil: 'Votre entreprise en un regard', historique: 'Historique', equipe: 'Équipe', reglages: 'Réglages' };
+  const titles: Record<Page, string> = { accueil: 'Votre entreprise en un regard', historique: 'Historique', equipe: 'Équipe', ordinateurs: 'Ordinateurs', reglages: 'Réglages' };
 
   async function requestLogout() {
     setLogoutBusy(true);
@@ -246,6 +247,7 @@ function AppShell({ account, onLogout, onForget }: { account: Account; onLogout:
         {page === 'accueil' && allowedPages.includes('accueil') && organisation && <HomePage key={organisation.id} token={account.token} organisationId={organisation.id} isProvider={isProvider} />}
         {page === 'historique' && allowedPages.includes('historique') && organisation && <HistoriquePage key={organisation.id} token={account.token} organisationId={organisation.id} isProvider={isProvider} personneId={account.personne.id} />}
         {page === 'equipe' && allowedPages.includes('equipe') && organisation && <EquipePage key={organisation.id} token={account.token} organisation={organisation} dirigeant={account.personne} />}
+        {page === 'ordinateurs' && allowedPages.includes('ordinateurs') && organisation && <PostesPage key={organisation.id} token={account.token} organisation={organisation} />}
         {page === 'reglages' && allowedPages.includes('reglages') && organisation && <ReglagesPage key={organisation.id} token={account.token} organisation={organisation} role={account.personne.role} />}
       </main>
     </div>
@@ -286,7 +288,8 @@ export default function App() {
     const savedSignup = readPendingSignup(sessionStorage);
     setSignup(savedSignup);
     const token = sessionStorage.getItem(STORAGE_KEY);
-    if (!token) { setView(savedSignup ? 'verification' : 'connexion'); return; }
+    // /inscription (bouton « Créer un compte » de l'app Mac) ouvre directement l'inscription.
+    if (!token) { setView(savedSignup ? 'verification' : location.pathname.startsWith('/inscription') ? 'inscription' : 'connexion'); return; }
     let active = true;
     api.moi(token).then((me) => {
       if (!active) return;

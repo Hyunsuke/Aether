@@ -1,29 +1,73 @@
-# Serveur Aether sur une machine à vous, sur le port 6000, mis à jour tout seul à chaque release.
+# Service Aether sur une machine à vous (Mac mini), sur le port 6000, mis à jour tout seul à chaque release.
 # L'adresse publique (ex. https://aether.hyunsuke.fr) vient d'un tunnel qui tourne sur la machine
 # et l'envoie vers http://localhost:6000.
 #
-#   Le plus simple : distribution/mac-mini.sh. À la main, dans le dossier de ce fichier :
-#   docker compose up -d
+#   Dans le dossier de ce fichier : docker compose up -d --remove-orphans
 #
-# Mode d'emploi complet (Mac mini, tunnel, port 6000) : distribution/README.md
+# Ce qui tourne :
+#   web        console (/), page téléphone (/telephone/), et relais vers le service (/v1/…) : port 6000
+#   backend    le service : comptes, entreprises, postes, décisions
+#   postgres   la base de données (comptes, mots de passe chiffrés, sessions, postes…)
+#   watchtower installe chaque nouvelle version d'Aether dans les 5 minutes
+#
+# Réglages facultatifs dans un fichier .env à côté de celui-ci (voir distribution/README.md) :
+#   BREVO_API_KEY, EMAIL_EXPEDITEUR   envoi des e-mails (code de vérification, invitations)
+#   POSTGRES_PASSWORD                 mot de passe de la base (à choisir AVANT le premier lancement)
+#   AETHER_URL                        adresse publique (https://aether.hyunsuke.fr par défaut)
 services:
-  aether:
-    # AETHER_IMAGE : seulement pour essayer une autre image (la CI essaie celle qu'elle vient de construire).
-    image: ${AETHER_IMAGE:-ghcr.io/hyunsuke/aether-server:latest}
+  web:
+    # AETHER_IMAGE_WEB / AETHER_IMAGE_BACKEND : seulement pour essayer d'autres images (la CI essaie les siennes).
+    image: ${AETHER_IMAGE_WEB:-ghcr.io/hyunsuke/aether-web:latest}
     restart: unless-stopped
     ports:
-      # http://localhost:6000 sur la machine : c'est là que le tunnel envoie l'adresse publique.
-      - "6000:6000"
-    volumes:
-      # Jeton, configuration et journal : gardés d'une version à l'autre.
-      - aether-donnees:/data
-    environment:
-      AETHER_DECISION_TIMEOUT: "45"
-      # AETHER_NTFY_TOPIC: "aether-un-nom-difficile-a-deviner"
+      # http://localhost:6000, sur le Mac mini seulement : c'est là que le tunnel (qui tourne sur la même
+      # machine) envoie l'adresse publique. Fermé au reste du réseau local : tout passe par le tunnel.
+      - "127.0.0.1:6000:6000"
+    depends_on:
+      backend:
+        condition: service_healthy
     labels:
       - com.centurylinklabs.watchtower.enable=true
 
-  # Regarde toutes les 5 minutes si une nouvelle image est sortie, et relance le serveur avec.
+  backend:
+    image: ${AETHER_IMAGE_BACKEND:-ghcr.io/hyunsuke/aether-backend:latest}
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://aether:${POSTGRES_PASSWORD:-aether}@postgres:5432/aether?sslmode=disable
+      # Derrière web (Caddy) et le tunnel : la limite de requêtes compte par vraie adresse.
+      TRUST_PROXY: "1"
+      CONSOLE_URL: ${AETHER_URL:-https://aether.hyunsuke.fr}
+      PHONE_URL: ${AETHER_URL:-https://aether.hyunsuke.fr}/telephone
+      BREVO_API_KEY: ${BREVO_API_KEY:-}
+      EMAIL_EXPEDITEUR: ${EMAIL_EXPEDITEUR:-}
+      # 1 : crée l'entreprise de démonstration (Cabinet Morel) au démarrage.
+      AETHER_DEMO: ${AETHER_DEMO:-0}
+    volumes:
+      # Clés des notifications push : gardées d'une version à l'autre.
+      - aether-donnees:/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+    labels:
+      - com.centurylinklabs.watchtower.enable=true
+
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: aether
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-aether}
+      POSTGRES_DB: aether
+    volumes:
+      - aether-base:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aether -d aether"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    # Pas de port ouvert : seul le service y accède, par le réseau interne de Docker.
+
+  # Regarde toutes les 5 minutes si une nouvelle image Aether est sortie, et relance avec.
   # (containrrr/watchtower est archivé depuis 2025 : ceci est son successeur maintenu.)
   watchtower:
     image: nickfedor/watchtower:latest
@@ -34,3 +78,4 @@ services:
 
 volumes:
   aether-donnees:
+  aether-base:

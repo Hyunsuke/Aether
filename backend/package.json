@@ -1,0 +1,28 @@
+{
+  "name": "aether-backend",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env.local src/server.ts",
+    "migrate": "node --env-file-if-exists=.env.local src/migrate.ts",
+    "demo": "node --env-file-if-exists=.env.local src/demo.ts",
+    "typecheck": "tsc",
+    "test": "node --import ./test/setup.ts --test test/*.test.ts",
+    "essai:emails": "node --env-file-if-exists=.env.local src/essai-emails.ts"
+  },
+  "dependencies": {
+    "@fastify/cors": "^11.4.3",
+    "@fastify/rate-limit": "^11.3.0",
+    "fastify": "^5.12.8",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@neon/config": "^1.14.17",
+    "@types/node": "^22.19.0",
+    "@types/pg": "^8.23.1",
+    "typescript": "^7.0.2"
+  }
+}

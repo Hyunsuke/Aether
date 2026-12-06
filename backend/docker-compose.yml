@@ -1,0 +1,9 @@
+# Local Postgres for development and tests: docker compose up -d
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: aether
+      POSTGRES_PASSWORD: aether
+      POSTGRES_DB: aether
+    ports: ["127.0.0.1:5480:5432"]

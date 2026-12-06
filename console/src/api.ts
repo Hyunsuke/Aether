@@ -1,7 +1,9 @@
 import { actionLisible, regleLisible } from './historique-state.ts';
 import type { Accueil, Action, ActionVue, AttenteConnexion, Commande, Connexion, Decision, DecisionVue, FiltreActions, IA, LienInstallation, ModificationPoste, Moi, PageActions, PageActionsVue, Personne, Poste, Regle, Reglages, Session } from './types.ts';
 
-export const API_URL = import.meta.env?.VITE_API_URL ?? 'http://localhost:4800';
+// VITE_API_URL=/ : le service est à la même adresse que la console (Mac mini : aether.hyunsuke.fr).
+const apiConfiguree = import.meta.env?.VITE_API_URL;
+export const API_URL = apiConfiguree === '/' && typeof location !== 'undefined' ? location.origin : apiConfiguree ?? 'http://localhost:4800';
 
 export class ApiError extends Error {
   readonly status: number;
@@ -66,6 +68,7 @@ function publicPoste(poste: Poste): Poste {
     etat: poste.etat,
     en_conge_jusquau: poste.en_conge_jusquau,
     agents_branches: poste.agents_branches ?? [],
+    protection_suspendue: poste.protection_suspendue ?? false,
   };
 }
 

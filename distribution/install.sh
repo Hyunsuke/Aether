@@ -1,11 +1,16 @@
 #!/bin/bash
 # Installe (ou met à jour) Aether sur un Mac, depuis la dernière release GitHub.
 #
-#   curl -fsSL https://github.com/Hyunsuke/Aether/releases/latest/download/install.sh | bash -s -- --jeton <JETON>
+#   curl -fsSL https://github.com/Hyunsuke/Aether/releases/latest/download/install.sh | bash
+#
+# Puis, dans le menu Aether (barre de menus) : « Se connecter » avec le compte de l'entreprise,
+# ou « Rejoindre » avec le code d'une invitation. Avec un code, tout se fait d'un coup :
+#
+#   curl -fsSL …/install.sh | bash -s -- --code MOREL-7K2QX9AB
 #
 # Options :
-#   --jeton <jeton>         jeton du serveur (affiché par la console ; obligatoire à la première installation)
-#   --serveur <adresse>     adresse du serveur (par défaut : celle de la release, ex. https://aether.hyunsuke.fr)
+#   --code <code>           relie le Mac à l'entreprise (code de l'email d'invitation ou de la console)
+#   --serveur <adresse>     adresse du service (par défaut : celle de la release, ex. https://aether.hyunsuke.fr)
 #   --version <tag>         une version précise au lieu de la dernière
 #   --archive <zip>         installer depuis un Aether-mac.zip déjà téléchargé (tests, hors ligne)
 #   --sans-claude           ne pas brancher le hook sur Claude Code
@@ -17,7 +22,7 @@
 # Ce que fait le script, sans mot de passe administrateur :
 #   Aether.app            → /Applications (ou ~/Applications si /Applications n'est pas modifiable)
 #   aether-hook           → ~/.aether/bin/aether-hook
-#   configuration         → ~/.aether/config.json (adresse du serveur et jeton)
+#   configuration         → ~/.aether/config.json (adresse du service et jeton du poste)
 #   Claude Code           → ~/.claude/settings.json (hook PreToolUse ; copie de sauvegarde à côté)
 #   démarrage, mises à jour → ~/Library/LaunchAgents/fr.aether.*.plist
 #
@@ -25,7 +30,7 @@
 # l'application n'est pas notarisée. Téléchargée par curl, macOS ne la met pas en quarantaine
 # et l'ouvre sans l'avertissement « Apple n'a pas pu vérifier… ».
 #
-# Coexiste avec la compilation locale (scripts/build-mac.sh, node server/index.mjs) : voir distribution/README.md.
+# Coexiste avec la compilation locale (scripts/build-mac.sh) : voir distribution/README.md.
 
 set -euo pipefail
 
@@ -39,7 +44,7 @@ AGENTS="$HOME/Library/LaunchAgents"
 LABEL_APP="fr.aether.app"
 LABEL_MAJ="fr.aether.mise-a-jour"
 
-jeton="" serveur="" version="" archive=""
+code="" serveur="" version="" archive=""
 claude=1 maj=1 demarrage=1 mode_maj=0 desinstaller=0
 
 dire() { printf '\033[1m→\033[0m %s\n' "$*"; }
@@ -49,7 +54,8 @@ echec() { printf '\033[31m✗\033[0m %s\n' "$*" >&2; exit 1; }
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    --jeton) jeton="${2:?--jeton demande une valeur}"; shift 2 ;;
+    --code) code="${2:?--code demande le code}"; shift 2 ;;
+    --jeton) echec "--jeton n'existe plus : connectez-vous dans le menu Aether, ou utilisez --code (lien d'invitation)." ;;
     --serveur) serveur="${2:?--serveur demande une valeur}"; shift 2 ;;
     --version) version="${2:?--version demande une valeur}"; shift 2 ;;
     --archive) archive="${2:?--archive demande un fichier}"; shift 2 ;;
@@ -128,10 +134,26 @@ decharger() { launchctl bootout "gui/$(id -u)/$1" 2>/dev/null || true; rm -f "$A
 
 quitter_aether() { pkill -x AetherBar 2>/dev/null || true; }
 
+# ---------------------------------------------------------------- configuration (lecture)
+
+CONFIG="$AETHER_DIR/config.json"
+# Vide si le fichier n'existe pas encore (première installation) : jamais d'erreur, set -e arrêterait tout.
+lire_config() { [ -f "$CONFIG" ] || return 0; sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" "$CONFIG" | head -1; }
+
+signaler_arret() {
+  local s j
+  s="$(lire_config serverURL)" j="$(lire_config token)"
+  [ -n "$s" ] && [ -n "$j" ] || return 0
+  curl -fsS -m 5 -o /dev/null -X POST "$s/v1/evenements" -H "authorization: Bearer $j" -H 'content-type: application/json' \
+    -d "{\"evenements\":[{\"id\":\"$(uuidgen | tr '[:upper:]' '[:lower:]')\",\"type\":\"agent.arret\",\"version\":1,\"emis_le\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"donnees\":{\"raison\":\"arret_utilisateur\"}}]}"
+}
+
 # ---------------------------------------------------------------- désinstallation
 
 if [ "$desinstaller" = 1 ]; then
   dire "Désinstallation d'Aether"
+  # Le dirigeant est prévenu tout de suite (« Aether arrêté »), comme si l'app était quittée.
+  signaler_arret || true
   decharger "$LABEL_APP"
   decharger "$LABEL_MAJ"
   quitter_aether
@@ -158,34 +180,50 @@ fi
 
 mkdir -p "$AETHER_DIR/bin"
 chmod 700 "$AETHER_DIR"
-CONFIG="$AETHER_DIR/config.json"
-# Un jeton donné sans --serveur est celui du serveur par défaut (aether.hyunsuke.fr) : on y va, même si
-# l'ancienne configuration pointait ailleurs (par exemple le serveur local d'un Mac de développement).
-# Sans jeton ni --serveur (mise à jour), on garde la configuration telle quelle.
-if [ -z "$serveur" ] && { [ -n "$jeton" ] || [ ! -f "$CONFIG" ]; }; then serveur="$SERVEUR_PAR_DEFAUT"; fi
+ancien_serveur="$(lire_config serverURL)"
+ancien_jeton="$(lire_config token)"
+# Jeton du serveur du MVP (avant les comptes) : il ne vaut rien pour le service, on l'oublie.
+case "$ancien_jeton" in poste_*) ;; *) ancien_jeton="" ;; esac
+# Ancienne adresse du serveur local du MVP : on repart sur le service.
+case "$ancien_serveur" in *127.0.0.1:4747*|*localhost:4747*) ancien_serveur="" ;; esac
+serveur="${serveur:-${ancien_serveur:-$SERVEUR_PAR_DEFAUT}}"
 serveur="${serveur%/}"
+[ -n "$serveur" ] || echec "Il manque l'adresse du service : relancez avec --serveur https://…"
+case "$serveur" in http://*|https://*) ;; *) echec "Adresse du service invalide : $serveur" ;; esac
+case "$serveur" in *\"*|*\\*|*" "*) echec "Adresse du service invalide." ;; esac
 
-if [ -n "$jeton" ] || [ -n "$serveur" ]; then
-  # Garder ce qui n'est pas donné (une adresse seule garde le jeton ; sans serveur par défaut, un jeton seul garde l'adresse).
-  ancien_jeton="" ancien_serveur=""
-  if [ -f "$CONFIG" ]; then
-    ancien_jeton="$(sed -n 's/.*"token"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$CONFIG" | head -1)"
-    ancien_serveur="$(sed -n 's/.*"serverURL"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$CONFIG" | head -1)"
-  fi
-  jeton="${jeton:-$ancien_jeton}"
-  serveur="${serveur:-$ancien_serveur}"
-  [ -n "$jeton" ] || echec "Il manque le jeton : relancez avec --jeton <JETON> (il est affiché par la console Aether)."
-  [ -n "$serveur" ] || echec "Il manque l'adresse du serveur : relancez avec --serveur https://…"
-  case "$jeton$serveur" in *\"*|*\\*) echec "Jeton ou adresse invalide." ;; esac
+ecrire_config() { # ecrire_config <jeton ou vide>
   umask 077
-  printf '{\n  "token": "%s",\n  "serverURL": "%s"\n}\n' "$jeton" "$serveur" > "$CONFIG"
+  if [ -n "$1" ]; then
+    printf '{\n  "serverURL": "%s",\n  "token": "%s"\n}\n' "$serveur" "$1" > "$CONFIG"
+  else
+    printf '{\n  "serverURL": "%s"\n}\n' "$serveur" > "$CONFIG"
+  fi
   umask 022
-elif [ ! -f "$CONFIG" ]; then
-  echec "Première installation : il faut le jeton du serveur. Relancez avec --jeton <JETON> (et --serveur https://… si besoin)."
-fi
+}
 
-serveur_actuel="$(sed -n 's/.*"serverURL"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$CONFIG" | head -1)"
-jeton_actuel="$(sed -n 's/.*"token"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$CONFIG" | head -1)"
+jeton="$ancien_jeton"
+# Changement de service : l'ancien jeton n'y vaut rien.
+[ -n "$ancien_serveur" ] && [ "${ancien_serveur%/}" != "$serveur" ] && jeton=""
+
+if [ -n "$code" ]; then
+  case "$code" in *[!A-Za-z0-9-]*) echec "Code d'installation invalide : $code" ;; esac
+  nom_poste="$(scutil --get ComputerName 2>/dev/null || hostname)"
+  # Ni guillemet ni barre oblique inverse dans le JSON envoyé.
+  # shellcheck disable=SC1003
+  nom_poste="$(printf '%s' "$nom_poste" | tr -d '"\\' | cut -c1-200)"
+  reponse="$(curl -sS -m 20 -w '\n%{http_code}' -X POST "$serveur/v1/postes/enrolement" -H 'content-type: application/json' \
+    -d "{\"code_installation\":\"$code\",\"nom\":\"$nom_poste\",\"systeme\":\"macOS $(sw_vers -productVersion)\",\"version_agent\":\"${version:-locale}\"}")" \
+    || echec "Le service $serveur ne répond pas. Réessayez dans un instant."
+  statut="$(printf '%s' "$reponse" | tail -1)"
+  corps="$(printf '%s' "$reponse" | sed '$d')"
+  jeton="$(printf '%s' "$corps" | sed -n 's/.*"jeton"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')"
+  if [ "$statut" != 201 ] || [ -z "$jeton" ]; then
+    message="$(printf '%s' "$corps" | sed -n 's/.*"erreur"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')"
+    echec "Code refusé par le service : ${message:-réponse $statut}. Demandez un nouveau lien d'invitation."
+  fi
+fi
+ecrire_config "$jeton"
 
 # ---------------------------------------------------------------- téléchargement
 
@@ -220,25 +258,30 @@ echo "$version" > "$AETHER_DIR/version"
 ok "Aether.app → $APPS/Aether.app"
 ok "Hook       → $AETHER_DIR/bin/aether-hook"
 
-# ---------------------------------------------------------------- serveur joignable ?
+# ---------------------------------------------------------------- service joignable ?
 
-joignable=0
-if curl -fsS -m 10 -o /dev/null -H "x-aether-token: $jeton_actuel" "$serveur_actuel/api/state"; then
-  joignable=1
-  ok "Serveur    → $serveur_actuel (jeton accepté)"
+if curl -fsS -m 10 -o /dev/null "$serveur/health"; then
+  ok "Service    → $serveur"
 else
-  attention "Le serveur $serveur_actuel ne répond pas, ou refuse le jeton."
+  attention "Le service $serveur ne répond pas pour l'instant."
+fi
+if [ -n "$jeton" ]; then
+  ok "Ce Mac est relié à l'entreprise"
 fi
 
 # ---------------------------------------------------------------- Claude Code
 
+# Le hook n'est branché que sur un Mac relié : avant, il refuserait tout. Sinon, l'app le branche
+# elle-même dès la connexion (repère ~/.aether/brancher-claude).
 if [ "$claude" = 1 ] && [ "$mode_maj" = 0 ]; then
-  if [ "$joignable" = 1 ]; then
+  if [ -n "$jeton" ]; then
     reglages_claude ajouter && ok "Claude Code → vérifié par Aether ($REGLAGES_CLAUDE)"
+    rm -f "$AETHER_DIR/brancher-claude"
   else
-    # Sans serveur, le hook refuse tout : on ne branche pas Claude Code sur un serveur injoignable.
-    attention "Claude Code n'est pas branché tant que le serveur ne répond pas. Relancez cette commande ensuite."
+    touch "$AETHER_DIR/brancher-claude"
   fi
+elif [ "$claude" = 0 ]; then
+  rm -f "$AETHER_DIR/brancher-claude"
 fi
 
 # ---------------------------------------------------------------- démarrage et mises à jour
@@ -272,4 +315,10 @@ if [ "$mode_maj" = 1 ]; then
 else
   echo
   ok "Aether $version est installé."
+  if [ -z "$jeton" ]; then
+    echo
+    echo "  Dernière étape : cliquez sur l'icône Aether en haut de l'écran, puis « Se connecter »"
+    echo "  avec le compte de votre entreprise (ou « Rejoindre » avec le code d'une invitation)."
+    echo "  Pas encore de compte ? $serveur/inscription"
+  fi
 fi

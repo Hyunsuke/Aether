@@ -1,9 +1,27 @@
 import Foundation
 
-/// Configuration partagée avec le serveur : ~/.aether/config.json (écrite par le serveur au premier lancement).
+/// Configuration du poste : ~/.aether/config.json.
+/// `serverURL` : l'adresse du service Aether (écrite par install.sh, sinon celle par défaut).
+/// `token` : le jeton du poste, reçu quand le Mac est relié à une entreprise (connexion ou code).
+/// Sans jeton, le Mac n'est relié à rien.
 public struct AetherConfig: Codable {
-    public var token: String
     public var serverURL: String
+    public var token: String?
+    /// Nom de l'entreprise, pour l'affichage.
+    public var organisation: String?
+
+    public init(serverURL: String, token: String? = nil, organisation: String? = nil) {
+        self.serverURL = serverURL
+        self.token = token
+        self.organisation = organisation
+    }
+
+    /// Le service par défaut : AETHER_SERVEUR, sinon celui inscrit dans l'app à la release, sinon aether.hyunsuke.fr.
+    public static var serveurParDefaut: String {
+        if let s = ProcessInfo.processInfo.environment["AETHER_SERVEUR"], !s.isEmpty { return s }
+        if let s = Bundle.main.object(forInfoDictionaryKey: "AetherServeur") as? String, !s.isEmpty { return s }
+        return "https://aether.hyunsuke.fr"
+    }
 
     public static var directory: URL {
         if let custom = ProcessInfo.processInfo.environment["AETHER_HOME"] {
@@ -12,10 +30,31 @@ public struct AetherConfig: Codable {
         return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".aether")
     }
 
+    static var fichier: URL { directory.appendingPathComponent("config.json") }
+
     public static func load() -> AetherConfig? {
-        let url = directory.appendingPathComponent("config.json")
-        guard let data = try? Data(contentsOf: url) else { return nil }
+        guard let data = try? Data(contentsOf: fichier) else { return nil }
         return try? JSONDecoder().decode(AetherConfig.self, from: data)
+    }
+
+    /// La configuration, ou une configuration vide vers le service par défaut.
+    public static func loadOuDefaut() -> AetherConfig {
+        load() ?? AetherConfig(serverURL: serveurParDefaut)
+    }
+
+    /// Le poste est relié à une entreprise.
+    public var relie: Bool { !(token ?? "").isEmpty }
+
+    public var base: URL? { URL(string: serverURL.hasSuffix("/") ? String(serverURL.dropLast()) : serverURL) }
+
+    /// Écrit la configuration, lisible par l'utilisateur seul (le jeton du poste est un secret).
+    public func save() throws {
+        try FileManager.default.createDirectory(at: Self.directory, withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o700])
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        try encoder.encode(self).write(to: Self.fichier, options: .atomic)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: Self.fichier.path)
     }
 }
 
@@ -26,18 +65,18 @@ public enum HTTP {
     }
 
     public static func request(
-        _ method: String, _ url: URL, token: String, body: Data? = nil, timeout: TimeInterval
+        _ method: String, _ url: URL, token: String?, body: Data? = nil, timeout: TimeInterval
     ) -> Result<(Int, Data), Failure> {
         var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
         req.httpMethod = method
-        req.setValue("application/json", forHTTPHeaderField: "content-type")
-        req.setValue(token, forHTTPHeaderField: "x-aether-token")
+        req.setValue("application/json", forHTTPHeaderField: "accept")
+        if body != nil { req.setValue("application/json", forHTTPHeaderField: "content-type") }
+        if let token, !token.isEmpty { req.setValue("Bearer \(token)", forHTTPHeaderField: "authorization") }
         req.httpBody = body
 
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = timeout
         config.timeoutIntervalForResource = timeout
-        config.connectionProxyDictionary = [:]  // le serveur est local : jamais de proxy
         let session = URLSession(configuration: config)
         defer { session.finishTasksAndInvalidate() }
 

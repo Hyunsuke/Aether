@@ -1,0 +1,164 @@
+import Foundation
+
+/// Le service Aether (backend/, docs/api/openapi.yaml) vu depuis le Mac :
+/// relier le poste à une entreprise, envoyer l'inventaire, lire les commandes.
+public enum Service {
+    public struct Erreur: Error, CustomStringConvertible {
+        public let description: String
+        public init(_ d: String) { description = d }
+    }
+
+    static let iso = ISO8601DateFormatter()
+
+    static func json(_ data: Data) -> [String: Any]? {
+        (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+    }
+
+    /// Le message d'erreur du service ({"erreur": …}), sinon un message générique.
+    static func message(_ code: Int, _ data: Data) -> String {
+        if let e = json(data)?["erreur"] as? String { return e }
+        return "le service a répondu \(code)"
+    }
+
+    static func appel(_ method: String, _ chemin: String, base: URL, token: String?, corps: [String: Any]? = nil,
+                      timeout: TimeInterval = 15) -> Result<(Int, Data), Erreur> {
+        let body = corps.flatMap { try? JSONSerialization.data(withJSONObject: $0) }
+        guard let url = URL(string: chemin, relativeTo: base.appendingPathComponent("/")) else {
+            return .failure(Erreur("adresse invalide"))
+        }
+        switch HTTP.request(method, url.absoluteURL, token: token, body: body, timeout: timeout) {
+        case .failure(let f): return .failure(Erreur("service injoignable (\(f.description))"))
+        case .success(let r): return .success(r)
+        }
+    }
+
+    // MARK: Relier le poste
+
+    /// Nom, système et version présentés au service quand le poste est relié.
+    public static var nomDuPoste: String { Host.current().localizedName ?? ProcessInfo.processInfo.hostName }
+    public static var systeme: String {
+        let v = ProcessInfo.processInfo.operatingSystemVersion
+        return "macOS \(v.majorVersion).\(v.minorVersion)"
+    }
+    public static var versionAgent: String {
+        (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "dev"
+    }
+
+    /// Avec un code d'installation (lien d'invitation, ou console « Ajouter un ordinateur »).
+    public static func rejoindre(code: String, config: AetherConfig) -> Result<AetherConfig, Erreur> {
+        guard let base = config.base else { return .failure(Erreur("adresse du service invalide")) }
+        let corps: [String: Any] = ["code_installation": code.trimmingCharacters(in: .whitespacesAndNewlines),
+                                    "nom": nomDuPoste, "systeme": systeme, "version_agent": versionAgent]
+        switch appel("POST", "v1/postes/enrolement", base: base, token: nil, corps: corps) {
+        case .failure(let e): return .failure(e)
+        case .success(let (code, data)):
+            guard code == 201, let jeton = json(data)?["jeton"] as? String else {
+                return .failure(Erreur(code == 404 ? "code inconnu ou expiré" : message(code, data)))
+            }
+            var c = config
+            c.token = jeton
+            return .success(c)
+        }
+    }
+
+    /// Avec le compte du dirigeant (ou du prestataire) : connexion, lien d'installation, puis le poste est relié.
+    public static func seConnecter(email: String, motDePasse: String, config: AetherConfig) -> Result<AetherConfig, Erreur> {
+        guard let base = config.base else { return .failure(Erreur("adresse du service invalide")) }
+        let session: String
+        switch appel("POST", "v1/auth/connexion", base: base, token: nil, corps: ["email": email, "mot_de_passe": motDePasse]) {
+        case .failure(let e): return .failure(e)
+        case .success(let (code, data)):
+            let r = json(data)
+            if code == 200, let jeton = r?["jeton"] as? String {
+                session = jeton
+            } else if code == 200, r?["etat"] as? String == "en_attente" {
+                return .failure(Erreur("confirmez la connexion sur votre téléphone, puis réessayez"))
+            } else {
+                return .failure(Erreur(message(code, data)))
+            }
+        }
+        defer { _ = appel("POST", "v1/auth/deconnexion", base: base, token: session, timeout: 5) }
+
+        // L'entreprise de la personne (la sienne d'abord ; un prestataire en a peut-être plusieurs).
+        guard case .success(let (codeMoi, dataMoi)) = appel("GET", "v1/moi", base: base, token: session),
+              codeMoi == 200, let moi = json(dataMoi),
+              let orgs = moi["organisations"] as? [[String: Any]], !orgs.isEmpty else {
+            return .failure(Erreur("impossible de lire votre compte"))
+        }
+        let sienne = (moi["personne"] as? [String: Any])?["organisation_id"] as? String
+        let org = orgs.first { $0["id"] as? String == sienne } ?? orgs[0]
+        guard let orgId = org["id"] as? String else { return .failure(Erreur("entreprise introuvable")) }
+
+        switch appel("POST", "v1/postes/liens-installation?organisation_id=\(orgId)", base: base, token: session) {
+        case .failure(let e): return .failure(e)
+        case .success(let (code, data)):
+            guard code == 201, let codeInstallation = json(data)?["code_installation"] as? String else {
+                return .failure(Erreur(message(code, data)))
+            }
+            var c = config
+            c.organisation = org["nom"] as? String
+            return rejoindre(code: codeInstallation, config: c)
+        }
+    }
+
+    // MARK: Côté poste (jeton du poste)
+
+    /// Envoie des événements (poste.signal, poste.inventaire, commande.resultat…). Renvoie le code HTTP.
+    @discardableResult
+    public static func evenements(_ liste: [(type: String, donnees: [String: Any])], config: AetherConfig) -> Int? {
+        guard let base = config.base, config.relie else { return nil }
+        let maintenant = iso.string(from: Date())
+        let evts: [[String: Any]] = liste.map {
+            ["id": UUID().uuidString.lowercased(), "type": $0.type, "version": 1, "emis_le": maintenant, "donnees": $0.donnees]
+        }
+        if case .success(let (code, _)) = appel("POST", "v1/evenements", base: base, token: config.token, corps: ["evenements": evts], timeout: 10) {
+            return code
+        }
+        return nil
+    }
+
+    public struct Commandes {
+        public var disjoncteurOuvert: Bool
+        /// Le dirigeant a suspendu Aether sur ce poste depuis la console.
+        public var protectionSuspendue: Bool
+        public var commandes: [[String: Any]]
+        /// 401 : le poste a été retiré dans la console.
+        public var retire: Bool
+    }
+
+    public static func commandes(config: AetherConfig) -> Commandes? {
+        guard let base = config.base, config.relie,
+              case .success(let (code, data)) = appel("GET", "v1/postes/moi/commandes", base: base, token: config.token, timeout: 5) else { return nil }
+        if code == 401 { return Commandes(disjoncteurOuvert: false, protectionSuspendue: false, commandes: [], retire: true) }
+        guard code == 200, let r = json(data) else { return nil }
+        return Commandes(disjoncteurOuvert: r["disjoncteur_ouvert"] as? Bool ?? false,
+                         protectionSuspendue: r["protection_suspendue"] as? Bool ?? false,
+                         commandes: r["commandes"] as? [[String: Any]] ?? [], retire: false)
+    }
+
+    // MARK: Inventaire
+
+    /// Une IA de l'inventaire, au format du service (poste.inventaire).
+    public static func iaInventaire(_ f: Finding) -> [String: Any] {
+        [
+            "cle": f.id, "nom": f.name, "editeur": f.vendor, "categorie": categorie(f),
+            "indices": f.indices.filter { (1...6).contains($0) },
+            "statut_propose": f.risk == "ok" ? "ok" : "a_regarder",
+            "pourquoi": f.why, "correction": f.fix.map { $0 as Any } ?? NSNull(), "controle": f.control,
+            "details_techniques": Array(f.details.prefix(20)), "fournisseurs": [String](),
+        ]
+    }
+
+    static func categorie(_ f: Finding) -> String {
+        switch f.id {
+        case "claude-code", "codex", "gemini-cli", "aider": return "agent_ligne_de_commande"
+        case "cursor", "windsurf", "antigravity", "copilot", "vscode-mcp": return "editeur_de_code"
+        case "ollama", "lmstudio", "jan", "gpt4all", "msty", "llamacpp", "huggingface": return "modele_local"
+        default:
+            if f.id.hasPrefix("vscode-ext") || f.indices.contains(6) { return "extension" }
+            if f.indices.contains(1) { return "application" }
+            if f.indices.contains(4) { return "modele_local" }
+            return "programme_inconnu"
+        }
+    }
+}
