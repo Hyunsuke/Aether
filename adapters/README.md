@@ -14,6 +14,8 @@ adapters/install-hooks.sh ~/AetherDemo
 
 Puis, dans Codex, tapez `/hooks` et **approuvez** le hook Aether.
 
+Les hooks déjà présents dans `.cursor/hooks.json` et `.codex/hooks.json` sont gardés : le script n'ajoute que celui d'Aether. Le dossier est noté dans `~/.aether/dossiers-agents`, et `install.sh --desinstaller` y retire Aether. Sinon, le hook disparu ferait refuser toutes les actions de Cursor et Codex dans ce dossier.
+
 ## Ce que fait chaque agent
 
 | | Cursor (Grok Build) | Codex |
