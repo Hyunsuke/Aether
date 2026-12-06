@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aether · résultat du scan</title>
+<link rel="icon" href="../../ui/logo.svg">
+<link rel="stylesheet" href="../../ui/tokens.css">
+<link rel="stylesheet" href="../../ui/components.css">
+<style>
+  .page { max-width: 820px; margin: 0 auto; padding: 32px clamp(16px, 4vw, 32px) 64px; display: flex; flex-direction: column; gap: 24px; }
+  .marque { display: flex; align-items: center; gap: 10px; font: 700 20px var(--ae-police-titre); }
+  h1 { font-size: clamp(28px, 5vw, 42px); line-height: 1.12; margin: 0; }
+  .chiffres { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; }
+  .chiffre { background: #fff; border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 4px; }
+  .chiffre b { font: 700 44px var(--ae-police-titre); }
+  .exposition { border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 4px; }
+  .exposition--elevee { background: var(--ae-corail-pale); }
+  .exposition--moyenne { background: var(--ae-lilas-pale); }
+  .exposition--faible { background: var(--ae-lilas-pale); }
+  .constat { display: flex; flex-direction: column; gap: 4px; padding: 14px 0; border-bottom: 1px solid var(--ae-trait-doux); }
+  .constat:last-child { border-bottom: 0; }
+  .constat strong { font-size: 16px; }
+  ol { margin: 0; padding: 0; list-style: none; }
+  .vide { text-align: center; padding: 40px 16px; }
+</style>
+</head>
+<body class="ae-base">
+<main class="page">
+  <div class="marque"><img class="ae-logo" src="../../ui/logo.svg" alt="">Aether</div>
+  <div id="contenu"></div>
+</main>
+<script>
+const METIERS = {
+  comptable:  { nom: 'Cabinet comptable',  donnees: 'les bilans et liasses fiscales de vos clients' },
+  immobilier: { nom: 'Agence immobilière', donnees: 'les pièces d’identité et fiches de paie des locataires' },
+  sante:      { nom: 'Cabinet de santé',   donnees: 'les comptes rendus et données de vos patients' },
+  artisan:    { nom: 'Artisan, BTP',       donnees: 'les devis, RIB et adresses de vos clients' },
+  autre:      { nom: 'Votre entreprise',   donnees: 'vos fichiers clients et vos documents internes' },
+};
+const echapper = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function lire() {
+  try {
+    const b64 = location.hash.slice(1).replace(/-/g, '+').replace(/_/g, '/');
+    const brut = atob(b64 + '==='.slice((b64.length + 3) % 4));
+    const octets = Uint8Array.from(brut, (c) => c.charCodeAt(0));
+    return JSON.parse(new TextDecoder().decode(octets));
+  } catch { return null; }
+}
+
+const donnees = lire();
+const memo = JSON.parse(localStorage.getItem('aether-scan') || '{}');
+const metier = METIERS[memo.metier] ? memo.metier : 'autre';
+const m = METIERS[metier];
+const contenu = document.getElementById('contenu');
+
+if (!donnees || !Array.isArray(donnees.ias)) {
+  contenu.innerHTML = `<div class="ae-carte vide"><h1 class="ae-titre" style="font-size:26px">Pas de résultat à afficher</h1>
+    <p class="ae-discret">Lancez d'abord le scan depuis la <a href="./">page du scan gratuit</a>, puis l'application de scan.</p></div>`;
+} else {
+  const ias = donnees.ias.slice(0, 40).map((i) => ({ nom: String(i.n), statut: i.s === 'ok' ? 'ok' : 'a_regarder', pourquoi: String(i.p || '') }));
+  const trouvees = ias.length;
+  const aRegarder = ias.filter((i) => i.statut === 'a_regarder');
+  const estimation = Number.isFinite(memo.estimation) ? memo.estimation : null;
+  const exposition = aRegarder.length >= 4 ? 'elevee' : aRegarder.length >= 2 ? 'moyenne' : 'faible';
+  const libelle = { elevee: 'élevé', moyenne: 'moyen', faible: 'faible' }[exposition];
+  const constats = [
+    ...aRegarder.slice(0, 3).map((i) => ({ titre: i.nom, texte: i.pourquoi || 'Cette IA est présente sur l’ordinateur et personne ne l’a validée.' })),
+  ];
+  if (constats.length < 3) constats.push({ titre: `Vos données : ${m.donnees}`, texte: 'Toute IA branchée à vos fichiers ou à votre messagerie peut les lire. Aether vous montre lesquelles, et vous demande avant qu’elles agissent.' });
+
+  contenu.innerHTML = `
+    <p class="ae-surtitre">Résultat du scan · ${echapper(m.nom)}</p>
+    <h1 class="ae-titre">${estimation !== null ? `Vous en estimiez ${estimation}. Aether en a trouvé ${trouvees}.` : `Aether a trouvé ${trouvees} IA sur cet ordinateur.`}</h1>
+    <div class="chiffres" style="margin-top:20px">
+      <div class="chiffre"><span class="ae-discret">IA trouvées sur cet ordinateur</span><b>${trouvees}</b></div>
+      <div class="chiffre"><span class="ae-discret">À regarder</span><b>${aRegarder.length}</b></div>
+      <div class="exposition exposition--${exposition}"><span class="ae-discret">Niveau d'exposition</span><b class="ae-titre" style="font-size:28px">${libelle}</b></div>
+    </div>
+    <section class="ae-carte"><h2 class="ae-titre" style="font-size:22px;margin-bottom:6px">${constats.length} point${constats.length > 1 ? 's' : ''} importants</h2>
+      <ol>${constats.slice(0, 3).map((c) => `<li class="constat"><strong>${echapper(c.titre)}</strong><span class="ae-discret">${echapper(c.texte)}</span></li>`).join('')}</ol></section>
+    <section class="ae-carte"><h2 class="ae-titre" style="font-size:22px;margin-bottom:6px">Toutes les IA trouvées</h2>
+      ${ias.map((i) => `<div class="ae-ligne-ia"><span class="ae-ligne-ia__initiales">${echapper(i.nom.slice(0, 2))}</span><span class="ae-ligne-ia__texte"><span class="ae-ligne-ia__nom">${echapper(i.nom)}</span></span><span class="ae-statut ae-statut--${i.statut === 'ok' ? 'ok' : 'a-regarder'}">${i.statut === 'ok' ? 'OK' : 'À regarder'}</span></div>`).join('')}</section>
+    <section class="ae-carte ae-carte--sombre" style="display:flex;flex-direction:column;gap:12px">
+      <h2 class="ae-titre" style="font-size:24px">Gardez vos IA, retirez le danger</h2>
+      <p class="ae-discret" style="margin:0">Aether vérifie ce que font vos IA et vous prévient sur votre téléphone avant qu'une action risquée parte. Une ou deux alertes par mois, pas plus.</p>
+      <a class="ae-bouton ae-bouton--principal" style="align-self:flex-start;background:#fff;color:var(--ae-violet)" href="/inscription">Créer mon compte</a>
+    </section>
+    <p class="ae-discret" style="font-size:13px">Aether n'a lu aucun email ni aucun fichier : seulement la liste des IA présentes sur cet ordinateur. Ce résultat n'a été envoyé à personne. <a href="./">Refaire le scan</a></p>`;
+}
+</script>
+</body>
+</html>
