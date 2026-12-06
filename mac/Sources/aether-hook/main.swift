@@ -39,19 +39,16 @@ func finish(_ output: [String: Any]?) -> Never {
     exit(0)
 }
 
+/// Agent servi : Claude Code par défaut, `--agent cursor` ou `--agent codex` (#19, #29).
+let agent = AgentHook.depuis(CommandLine.arguments)
+
 func deny(_ reason: String) -> Never {
-    finish([
-        "hookSpecificOutput": [
-            "hookEventName": "PreToolUse",
-            "permissionDecision": "deny",
-            "permissionDecisionReason": "Aether : \(reason)",
-        ]
-    ])
+    finish(agent.refus("Aether : \(reason)"))
 }
 
-/// Aucune réponse = Claude Code continue son fonctionnement normal (y compris ses propres demandes
-/// d'autorisation). Aether ne fait qu'ajouter des restrictions, jamais en retirer.
-func passThrough() -> Never { finish(nil) }
+/// Laisser passer. Claude Code et Codex : aucune réponse, leurs propres demandes d'autorisation restent ;
+/// Aether ne fait qu'ajouter des restrictions. Cursor (failClosed) exige un « allow » explicite.
+func passThrough() -> Never { finish(agent.passage) }
 
 // Chien de garde : quoi qu'il arrive, on refuse avant que Claude Code ne coupe le hook.
 DispatchQueue.global().asyncAfter(deadline: .now() + deadlineSeconds) {
@@ -69,7 +66,7 @@ guard let config = configLue, config.relie, let base = config.base else {
     deny("ce Mac n'est relié à aucune entreprise : ouvrez Aether dans la barre de menus et connectez-vous. Action refusée par défaut.")
 }
 
-let action = ActionClaude.traduire(payload)
+let action = agent.traduire(payload)
 guard let body = try? JSONSerialization.data(withJSONObject: action) else {
     deny("action impossible à transmettre, refusée par défaut.")
 }
