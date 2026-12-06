@@ -94,5 +94,5 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const arg = process.argv[2];
   let donnees = DEMO;
   if (arg && arg !== '--demo') donnees = JSON.parse((await import('node:fs')).readFileSync(arg, 'utf8'));
-  process.stdout.write(genererRapport(donnees));
+  process.stdout.write(genererRapport(donnees) + "\n");
 }
