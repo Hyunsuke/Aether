@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api } from './api.ts';
 import { hasEmail, withCreatedPerson } from './equipe-state.ts';
-import { posteStatus, readSignalsAwaited, reconcileSignalsAwaited, saveSignalsAwaited, validVacationDate, withoutAwaitedSignal, type SignalsAwaited } from './postes-state.ts';
+import { depuis, posteStatus, readSignalsAwaited, vueParc, reconcileSignalsAwaited, saveSignalsAwaited, validVacationDate, withoutAwaitedSignal, type SignalsAwaited } from './postes-state.ts';
 import type { LienInstallation, Organisation, Personne, Poste } from './types.ts';
 
 type Data = { people: Personne[]; postes: Poste[] };
@@ -73,6 +73,12 @@ export function PostesPage({ token, organisation, onPersonAdded }: { token: stri
     }).catch((cause) => { if (active) { setLoadError(errorText(cause)); setLoading(false); } });
     return () => { active = false; };
   }, [token, organisation.id, refresh]);
+
+  // Les états (actif, éteint…) changent tout seuls : la page se met à jour chaque minute.
+  useEffect(() => {
+    const minuteur = window.setInterval(() => { if (!busyPosteRef.current) setRefresh((value) => value + 1); }, 60_000);
+    return () => window.clearInterval(minuteur);
+  }, []);
 
   function updatePoste(updated: Poste) {
     setData((current) => current && { ...current, postes: current.postes.map((poste) => poste.id === updated.id ? updated : poste) });
@@ -214,15 +220,37 @@ export function PostesPage({ token, organisation, onPersonAdded }: { token: stri
   const attention = data.postes.filter((poste) => poste.etat !== 'en_conge' && poste.etat !== 'retire' && posteStatus(poste, awaitingSignals[poste.id]).label !== 'OK');
   const stopped = data.postes.filter((poste) => poste.etat === 'aether_arrete');
   const assignable = data.people.filter((person) => person.role !== 'prestataire');
+  const parc = vueParc(data.people, data.postes);
 
   return <div className="computers-page">
-    <header className="computers-intro"><div><span className="ae-surtitre">Ordinateurs</span><h2 className="ae-titre">{attention.length ? `${attention.length} ordinateur${attention.length > 1 ? 's demandent' : ' demande'} votre attention` : data.postes.some((poste) => poste.etat !== 'retire') ? 'Aucun ordinateur ne demande votre attention' : 'Aucun ordinateur suivi'}</h2><p>{data.postes.filter((poste) => poste.etat !== 'retire').length} ordinateurs suivis dans le service. Un nouveau signal confirme le retour après un congé.</p></div><button className="ae-bouton ae-bouton--principal" type="button" onClick={() => setShowAdd((value) => !value)}>{showAdd ? 'Fermer' : 'Ajouter une personne'}</button></header>
+    <header className="computers-intro"><div><h2 className="ae-titre">{attention.length ? `${attention.length} ordinateur${attention.length > 1 ? 's demandent' : ' demande'} votre attention` : data.postes.some((poste) => poste.etat !== 'retire') ? 'Aucun ordinateur ne demande votre attention' : 'Aucun ordinateur suivi'}</h2><p>{data.postes.filter((poste) => poste.etat !== 'retire').length} ordinateurs suivis dans le service. Un nouveau signal confirme le retour après un congé.</p></div><button className="ae-bouton ae-bouton--principal" type="button" onClick={() => setShowAdd((value) => !value)}>{showAdd ? 'Fermer' : 'Ajouter une personne'}</button></header>
     {feedback && <p className="home-feedback" role="status">{feedback}</p>}
     {actionError && <p className="form-message form-message--error" role="alert">{actionError}</p>}
     {loadError && <p className="form-message form-message--error" role="alert">L’actualisation a échoué : {loadError} Les états affichés peuvent être périmés.</p>}
     {loading && <p role="status" className="ae-discret">Actualisation…</p>}
 
     {showAdd && <section className="ae-carte computers-add" aria-labelledby="add-person-title"><h3 id="add-person-title" className="ae-titre">Ajouter une personne</h3><p>Cette action crée sa fiche. Aucun email ni lien n'est envoyé automatiquement dans cette démo.</p><form className="team-form" onSubmit={(event) => { void addPerson(event); }}><label>Nom<input required autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} /></label><label>Adresse e-mail<input type="email" required autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} /></label><label>Rôle<select value={role} onChange={(event) => setRole(event.target.value as 'salarie' | 'associe')}><option value="salarie">Salarié</option><option value="associe">Associé</option></select></label><button className="ae-bouton ae-bouton--principal" type="submit" disabled={busyPerson}>{busyPerson ? 'Ajout…' : 'Ajouter'}</button></form></section>}
+
+    <section className="ae-carte computers-overview" aria-labelledby="overview-title">
+      <div className="computers-list__heading"><h3 id="overview-title" className="ae-titre">Vue d'ensemble</h3><span className="ae-discret">Mise à jour chaque minute</span></div>
+      <dl className="computers-overview__chiffres">
+        <div><dt>Reliés</dt><dd>{parc.relies}</dd></div>
+        <div><dt>Actifs</dt><dd>{parc.actifs}</dd></div>
+        <div className={parc.inactifs ? 'computers-overview__alerte' : undefined}><dt>Inactifs</dt><dd>{parc.inactifs}</dd></div>
+        <div><dt>Pas encore reliés</dt><dd>{parc.pasRelies}</dd></div>
+      </dl>
+      {parc.lignes.length ? <div className="computers-overview__table"><table>
+        <thead><tr><th scope="col">Personne</th><th scope="col">Ordinateur</th><th scope="col">État</th><th scope="col">Claude Code</th><th scope="col">Version</th><th scope="col">Dernières nouvelles</th></tr></thead>
+        <tbody>{parc.lignes.map((ligne) => <tr key={ligne.cle}>
+          <th scope="row">{ligne.personne}</th>
+          <td>{ligne.ordinateur ?? <button className="ae-bouton ae-bouton--discret" type="button" disabled={busyLink} onClick={() => { void prepareLink(ligne.personne); }}>Préparer un lien</button>}</td>
+          <td><span className={`ae-statut ${ligne.className}`} title={ligne.detail}>{ligne.libelle}</span></td>
+          <td>{ligne.claudeCode === null ? '—' : ligne.claudeCode ? 'Vérifié' : 'Pas branché'}</td>
+          <td>{ligne.version ?? '—'}</td>
+          <td title={ligne.dernierSignal ? dateLabel(ligne.dernierSignal) : undefined}>{ligne.ordinateur ? depuis(ligne.dernierSignal) : '—'}</td>
+        </tr>)}</tbody>
+      </table></div> : <p>Personne dans l'équipe pour l'instant.</p>}
+    </section>
 
     {stopped.map((poste) => <section key={poste.id} className="computers-stopped" role="alert"><span className="ae-statut ae-statut--bloque">Aether arrêté</span><div><strong>Aether est arrêté sur {poste.nom}</strong><p>Les actions de cet ordinateur ne sont plus suivies. Vérifiez la situation avec {poste.personne?.nom ?? 'son utilisateur'}.</p></div>{poste.personne?.email && <a className="ae-bouton ae-bouton--contour" href={`mailto:${poste.personne.email}?subject=${encodeURIComponent('Aether est arrêté sur votre ordinateur')}`}>Préparer un email</a>}</section>)}
 

@@ -20,8 +20,9 @@ services:
     image: ${AETHER_IMAGE_WEB:-ghcr.io/hyunsuke/aether-web:latest}
     restart: unless-stopped
     ports:
-      # http://localhost:6000 sur la machine : c'est là que le tunnel envoie l'adresse publique.
-      - "6000:6000"
+      # http://localhost:6000, sur le Mac mini seulement : c'est là que le tunnel (qui tourne sur la même
+      # machine) envoie l'adresse publique. Fermé au reste du réseau local : tout passe par le tunnel.
+      - "127.0.0.1:6000:6000"
     depends_on:
       backend:
         condition: service_healthy

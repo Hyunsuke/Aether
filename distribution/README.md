@@ -101,27 +101,67 @@ Le télécharger sur docker.com, l'installer, l'ouvrir une fois et accepter les 
 
 **Réglages Système** → **Utilisateurs et groupes** → **Ouvrir automatiquement la session en tant que** → votre compte. Sans cela, après un redémarrage ou une coupure de courant, Docker attend que quelqu'un ouvre la session. (Indisponible si FileVault est activé : le désactiver dans **Confidentialité et sécurité**, ou accepter d'ouvrir la session à la main après une coupure.)
 
-### 3. Les e-mails (facultatif, recommandé)
+### 3. Le fichier `.env` (réglages et secrets)
 
-Sans clé Brevo, aucun e-mail ne part (code de vérification, invitations). Pour les envoyer : créer un compte sur brevo.com, puis **SMTP & API** → **Clés API** → **Générer une clé**, et vérifier l'adresse d'expédition (**Expéditeurs**). Sur le Mac mini, dans le dossier où est `compose.yml`, créer un fichier `.env` :
-
-```bash
-BREVO_API_KEY=la-cle-brevo
-EMAIL_EXPEDITEUR=aether@votre-domaine.fr
-POSTGRES_PASSWORD=un-mot-de-passe-long
-```
-
-`POSTGRES_PASSWORD` se choisit **avant** le premier lancement (la base garde le premier). Ce fichier ne se met jamais dans Git, ni dans une issue ou une PR.
-
-Sans Brevo, le code de vérification s'affiche dans le journal du service :
+Sur le Mac mini, dans le dossier `distribution/` du dépôt :
 
 ```bash
-docker compose logs backend | grep "votre code"
+cp .env.example .env
 ```
 
-### 4. Lancer
+```bash
+sed -i '' "s/^POSTGRES_PASSWORD=$/POSTGRES_PASSWORD=$(openssl rand -hex 24)/" .env
+```
 
-Dans le dossier où est `compose.yml` (le dossier `distribution/` du dépôt cloné, par exemple) :
+La deuxième commande remplit le mot de passe de la base avec un mot de passe aléatoire (personne n'a à le connaître). À faire **avant** le premier lancement : la base garde le premier mot de passe. Vérifier :
+
+```bash
+grep POSTGRES_PASSWORD .env
+```
+
+Résultat attendu : `POSTGRES_PASSWORD=` suivi de 48 caractères.
+
+Sans les lignes Brevo, tout marche, mais aucun e-mail ne part : le code de vérification se lit dans le journal (`docker compose logs backend | grep "votre code"`) et les invitations ne sont pas envoyées. Pour les e-mails, la suite.
+
+### 4. Les e-mails (Brevo, gratuit jusqu'à 300 e-mails par jour)
+
+Brevo est le service qui envoie les e-mails d'Aether (code de vérification, invitations des salariés). Il faut deux choses : une **clé API** et une **adresse d'expédition vérifiée**.
+
+1. Créer un compte sur https://www.brevo.com (bouton **S'inscrire gratuitement**). Brevo pose des questions sur l'entreprise : répondre simplement, l'offre gratuite suffit.
+2. **L'adresse d'expédition.** Le mieux est une adresse de votre domaine, par exemple `aether@hyunsuke.fr` : les e-mails venant de Gmail ou Yahoo via Brevo finissent souvent en indésirables.
+   - Menu en haut à droite (nom du compte) → **Expéditeurs, domaines et IP dédiées** (*Senders, Domains & Dedicated IPs*) → onglet **Domaines** → **Ajouter un domaine** → `hyunsuke.fr`.
+   - Brevo affiche 3 ou 4 enregistrements DNS (TXT et CNAME). Les ajouter dans Cloudflare (**DNS** → **Records** → **Add record**, en mode « DNS only », nuage gris), puis revenir sur Brevo → **Vérifier**. Cela peut prendre quelques minutes.
+   - Onglet **Expéditeurs** → **Ajouter un expéditeur** : nom `Aether`, adresse `aether@hyunsuke.fr`.
+   - Sans domaine : ajouter seulement un expéditeur avec une adresse à vous ; Brevo envoie un e-mail de confirmation à cette adresse, cliquer le lien.
+3. **La clé API** : menu du compte → **SMTP et API** → onglet **Clés API** → **Générer une nouvelle clé API** → nom `aether-mac-mini` → **Générer**. Copier la clé tout de suite (elle commence par `xkeysib-`, Brevo ne la remontre plus). Ce n'est pas la « clé SMTP » (`xsmtpsib-`) de l'autre onglet.
+4. Dans `.env` sur le Mac mini (`open -e .env` l'ouvre dans TextEdit) :
+
+   ```
+   BREVO_API_KEY=xkeysib-…la clé…
+   EMAIL_EXPEDITEUR=aether@hyunsuke.fr
+   ```
+
+5. Relancer pour que le service lise le fichier :
+
+   ```bash
+   docker compose up -d
+   ```
+
+Vérifier : créer un compte sur `https://aether.hyunsuke.fr/inscription` avec votre adresse ; le code doit arriver dans la minute (regarder aussi les indésirables). S'il n'arrive pas :
+
+```bash
+docker compose logs backend | grep -i brevo
+```
+
+- `401 … unrecognised IP address` : Brevo bloque les adresses IP inconnues. Menu du compte → **Sécurité** → **IP autorisées** : ajouter celle qui est indiquée, ou désactiver le blocage.
+- `400 … sender is not valid` : l'adresse `EMAIL_EXPEDITEUR` n'est pas (encore) vérifiée dans Brevo.
+- `401 … Key not found` : la clé est mal copiée.
+
+La clé ne va que dans `.env` : jamais dans Git, une issue, une PR ou un message.
+
+### 5. Lancer
+
+Dans le dossier `distribution/` du dépôt cloné :
 
 ```bash
 git pull
@@ -145,7 +185,7 @@ Ou, en une commande qui règle aussi la veille et le démarrage de Docker (elle 
 curl -fsSL https://raw.githubusercontent.com/Hyunsuke/Aether/main/distribution/mac-mini.sh | bash
 ```
 
-### 5. Créer le compte du dirigeant
+### 6. Créer le compte du dirigeant
 
 Ouvrir `https://aether.hyunsuke.fr/inscription`, remplir, entrer le code reçu par e-mail (ou lu dans le journal). Le compte créé est celui de la direction : il invite les autres depuis la console.
 
@@ -160,9 +200,17 @@ Pour voir l'état : `docker compose ps` (`web` et `backend` `(healthy)`) et `doc
 
 Chrome, Safari et Firefox refusent d'ouvrir une adresse en `:6000` (port réservé à X11, « ERR_UNSAFE_PORT ») : on passe par `https://aether.hyunsuke.fr`, sans numéro de port. `curl` utilise `http://localhost:6000` sans problème.
 
-### Pourquoi Caddy dans `web`
+### Pourquoi Caddy dans `web` (et pas seulement le tunnel)
 
-La console et la page téléphone sont des fichiers (HTML, JS) ; le service est un programme Node. Caddy les sert à **une seule adresse et un seul port**, ce qu'exige un tunnel unique : il renvoie `/v1/…` au service, sert la page téléphone sous `/telephone/`, renvoie toute autre adresse vers la console (pages `/inscription`, `/installer`…), compresse, et transmet les attentes longues (le hook attend la décision du dirigeant) sans les couper. Sa configuration : `distribution/Caddyfile`. (Autre possibilité : faire servir ces fichiers par le service lui-même ; Caddy garde le service simple et ne coûte rien.)
+Le tunnel **transporte** : il amène ce qui arrive sur `https://aether.hyunsuke.fr` jusqu'à `http://localhost:6000`. Il ne fabrique aucune page. Derrière le port 6000, il faut donc un programme qui **réponde**, et il y a trois choses différentes à servir :
+
+- la console (des fichiers HTML et JavaScript) ;
+- la page téléphone (d'autres fichiers, sous `/telephone/`) ;
+- le service (un programme Node, sur son port 4900 à l'intérieur de Docker).
+
+Caddy est ce programme : il sert les fichiers, envoie `/v1/…` au service, renvoie les adresses comme `/inscription` ou `/installer` vers la console, et laisse passer sans les couper les longues attentes du hook (quand il attend la décision du dirigeant). Sa configuration : `distribution/Caddyfile`.
+
+Sans Caddy, il faudrait soit que le service serve lui-même les fichiers, soit plusieurs règles dans la configuration du tunnel plus un autre serveur de fichiers. Les deux marchent ; Caddy garde tout dans Docker, mis à jour par watchtower, et le tunnel reste une seule ligne : `aether.hyunsuke.fr → localhost:6000`.
 
 ### Où les releases cherchent le service
 
