@@ -25,12 +25,14 @@
 		}
 	}
 
-	# Site public : la démo de la facture piégée, le scan gratuit et la présentation.
+	# Pages publiques, en dehors du routage de la console.
 	redir /demo /site/demo/ 308
 	redir /scan /site/scan/ 308
 	redir /pres /site/pres/ 308
-	@pub path /site/* /ui/*
+	@pub path /site/* /ui/* /video /video/
 	handle @pub {
+		rewrite /video /site/video/index.html
+		rewrite /video/ /site/video/index.html
 		root * /srv/pub
 		file_server
 	}

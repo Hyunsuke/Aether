@@ -25,6 +25,7 @@ COPY --from=construction /src/phone/dist /srv/telephone
 COPY site/demo/index.html /srv/pub/site/demo/
 COPY site/scan/index.html site/scan/resultat.html /srv/pub/site/scan/
 COPY site/pres/index.html site/pres/aether-pitch.pdf site/pres/diapo-*.jpg /srv/pub/site/pres/
+COPY site/video/index.html site/video/apercu.jpg site/video/aether-parcours.mp4 /srv/pub/site/video/
 COPY ui/tokens.css ui/components.css ui/logo.svg /srv/pub/ui/
 EXPOSE 6000
 

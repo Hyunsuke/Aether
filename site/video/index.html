@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aether · Démonstration vidéo</title>
+<meta name="description" content="Découvrez Aether en deux minutes, de l’installation sur Mac au blocage d’un envoi sensible depuis le téléphone.">
+<link rel="icon" href="/ui/logo.svg">
+<link rel="stylesheet" href="/ui/tokens.css">
+<link rel="stylesheet" href="/ui/components.css">
+<style>
+  .page { width: min(100%, 1120px); margin: 0 auto; padding: 28px clamp(16px, 4vw, 40px) 48px; }
+  .marque { display: inline-flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; font: 700 20px var(--ae-police-titre); }
+  header { margin: clamp(24px, 5vw, 48px) 0 20px; }
+  h1 { margin: 4px 0 8px; font-size: clamp(30px, 5vw, 48px); line-height: 1.1; }
+  p { max-width: 62ch; }
+  video { display: block; width: 100%; aspect-ratio: 16 / 9; background: var(--ae-nuit); border-radius: var(--ae-rayon); }
+  .telecharger { display: inline-block; margin-top: 16px; }
+</style>
+</head>
+<body class="ae-base">
+<main class="page">
+  <a class="marque" href="/"><img class="ae-logo" src="/ui/logo.svg" alt="">Aether</a>
+  <header>
+    <p class="ae-surtitre">Démo produit · 2 min</p>
+    <h1 class="ae-titre">Aether en action</h1>
+    <p class="ae-discret">De l’installation sur les Mac de l’équipe au blocage d’un envoi sensible depuis le téléphone.</p>
+  </header>
+  <video controls playsinline preload="metadata" poster="/site/video/apercu.jpg" width="1920" height="1080" aria-label="Démonstration vidéo d’Aether">
+    <source src="/site/video/aether-parcours.mp4" type="video/mp4">
+  </video>
+  <a class="telecharger" href="/site/video/aether-parcours.mp4" download>Télécharger la vidéo (MP4)</a>
+</main>
+</body>
+</html>

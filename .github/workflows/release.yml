@@ -20,6 +20,7 @@ on:
       - "console/**"
       - "phone/**"
       - "ui/**"
+      - "site/video/**"
       - "distribution/**"
       - "scripts/build-mac.sh"
       - ".github/workflows/release.yml"
