@@ -12,9 +12,9 @@ public enum Correction {
 
     /// Agent de session qui refait le réglage à chaque ouverture de session : `launchctl setenv` seul est perdu
     /// à la déconnexion ou au redémarrage, et Ollama se rouvrirait au réseau.
-    /// Réversible : supprimer ce fichier, puis `launchctl unsetenv OLLAMA_HOST`.
-    public static let agentOllama = FileManager.default.homeDirectoryForCurrentUser
-        .appendingPathComponent("Library/LaunchAgents/fr.aether.ollama-local.plist")
+    /// Réversible : supprimer ce fichier, puis `launchctl unsetenv OLLAMA_HOST` (install.sh --desinstaller le fait).
+    /// Même dossier que les autres tâches d'Aether (AETHER_LAUNCHAGENTS pour les essais).
+    public static var agentOllama: URL { InstallationApp.agents.appendingPathComponent("fr.aether.ollama-local.plist") }
 
     static func plistOllama() -> Data {
         let plist: [String: Any] = [
