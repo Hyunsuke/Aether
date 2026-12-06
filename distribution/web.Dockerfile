@@ -19,6 +19,10 @@ FROM caddy:2-alpine
 COPY distribution/Caddyfile /etc/caddy/Caddyfile
 COPY --from=construction /src/console/dist /srv/console
 COPY --from=construction /src/phone/dist /srv/telephone
+# Site public (démo de la facture, scan gratuit) : pages statiques, mêmes chemins que dans le dépôt
+# (/site/demo/, /site/scan/) pour que « ../../ui/ » marche aussi sur le Mac.
+COPY site /srv/pub/site
+COPY ui /srv/pub/ui
 EXPOSE 6000
 
 # wget de busybox (et non fetch de Node) : le port 6000 passe.

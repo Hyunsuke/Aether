@@ -153,7 +153,7 @@ export async function reinitialiserDemo(maintenant = Date.now()) {
 }
 
 /**
- * At start-up: create the demo once if it is missing (Render has no shell to run npm run demo).
+ * At start-up: create the demo once if it is missing (the container has no shell to run npm run demo).
  * Its password is public, so a real service starts without it: AETHER_DEMO=1 asks for it.
  * Outside production (local development) it is always there.
  */

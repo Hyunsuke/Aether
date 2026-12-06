@@ -340,8 +340,17 @@ jobs:
           LS="$(echo '{"tool_name":"Bash","tool_input":{"command":"ls"},"cwd":"/tmp","session_id":"ci"}' | "$HOME/.aether/bin/aether-hook")"
           echo "ls : ${LS:-(rien : autorisé)}"
           [ -z "$LS" ]
+          # Cursor et Codex branchés dans un dossier, à côté d'un autre hook : la désinstallation n'enlève qu'Aether.
+          mkdir -p "$RUNNER_TEMP/projet/.cursor"
+          echo '{"version":1,"hooks":{"preToolUse":[{"command":"autre-hook"}]}}' > "$RUNNER_TEMP/projet/.cursor/hooks.json"
+          bash adapters/install-hooks.sh "$RUNNER_TEMP/projet"
+          grep -q aether-hook "$RUNNER_TEMP/projet/.cursor/hooks.json"
+          grep -q aether-hook "$RUNNER_TEMP/projet/.codex/hooks.json"
           bash distribution/install.sh --desinstaller
           if grep -q aether-hook "$HOME/.claude/settings.json"; then echo "le hook est resté branché"; exit 1; fi
+          if grep -q aether-hook "$RUNNER_TEMP/projet/.cursor/hooks.json"; then echo "le hook Cursor est resté"; exit 1; fi
+          grep -q autre-hook "$RUNNER_TEMP/projet/.cursor/hooks.json"
+          if [ -e "$RUNNER_TEMP/projet/.codex/hooks.json" ]; then echo "le hook Codex est resté"; exit 1; fi
       - name: Retiré de l'équipe depuis la console, Aether ne bloque plus ses IA
         run: |
           T="$RUNNER_TEMP/depart"

@@ -5,9 +5,8 @@ import { pool } from './db.ts';
 const dir = new URL('../migrations/', import.meta.url);
 
 // Applies migrations/*.sql in name order, each once, each in its own transaction.
-// Neon: migrations go through the direct connection, the pooler does not keep session state.
 export async function migrate() {
-  const db = pool(process.env.DATABASE_URL_UNPOOLED ?? process.env.DATABASE_URL);
+  const db = pool();
   try {
     await db.query('CREATE TABLE IF NOT EXISTS migrations (nom text PRIMARY KEY, appliquee_le timestamptz NOT NULL DEFAULT now())');
     const faites = new Set((await db.query('SELECT nom FROM migrations')).rows.map((r) => r.nom));

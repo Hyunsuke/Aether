@@ -107,6 +107,54 @@ JXA
   mv "$tmp" "$REGLAGES_CLAUDE"
 }
 
+# Cursor et Codex, branchés dossier par dossier (adapters/install-hooks.sh, noté dans ~/.aether/dossiers-agents) :
+# sans le binaire du hook, leur « || exit 2 » refuserait toutes leurs actions. On retire l'entrée d'Aether
+# et on garde les autres ; un fichier qui ne contient plus rien d'autre est supprimé.
+retirer_hooks_agents() {
+  local liste="$AETHER_DIR/dossiers-agents" dossier fichier evenement tmp
+  [ -f "$liste" ] || return 0
+  while IFS= read -r dossier; do
+    [ -n "$dossier" ] || continue
+    for paire in ".cursor/hooks.json:preToolUse" ".codex/hooks.json:PreToolUse"; do
+      fichier="$dossier/${paire%%:*}"
+      evenement="${paire##*:}"
+      if [ ! -f "$fichier" ] || ! grep -q aether-hook "$fichier"; then continue; fi
+      tmp="$(mktemp)"
+      if osascript -l JavaScript - "$fichier" "$evenement" > "$tmp" <<'JXA'
+ObjC.import('Foundation');
+function run(argv) {
+  const [fichier, evenement] = argv;
+  const s = JSON.parse($.NSString.stringWithContentsOfFileEncodingError(fichier, $.NSUTF8StringEncoding, null).js);
+  const hooks = s.hooks || {};
+  const liste = (hooks[evenement] || []).filter((m) => !JSON.stringify(m).includes('aether-hook'));
+  if (liste.length) hooks[evenement] = liste; else delete hooks[evenement];
+  if (Object.keys(hooks).length === 0) delete s.hooks;
+  const reste = Object.keys(s).filter((k) => k !== 'version');
+  return reste.length ? JSON.stringify(s, null, 2) : '';
+}
+JXA
+      then
+        if grep -q "[^[:space:]]" "$tmp"; then mv "$tmp" "$fichier"; else rm -f "$tmp" "$fichier"; fi
+        ok "Aether retiré de $fichier"
+      else
+        rm -f "$tmp"
+        attention "$fichier n'est pas un JSON valide : retirez-y le hook Aether à la main."
+      fi
+    done
+  done < "$liste"
+  rm -f "$liste"
+}
+
+# « Corriger pour moi » sur Ollama (app Mac) : une tâche qui remet OLLAMA_HOST=127.0.0.1 à chaque session.
+# Elle part avec Aether ; le réglage aussi, puisque c'est Aether qui l'avait posé.
+retirer_correction_ollama() {
+  local label="fr.aether.ollama-local"
+  [ -f "$AGENTS/$label.plist" ] || return 0
+  decharger "$label"
+  launchctl unsetenv OLLAMA_HOST 2>/dev/null || true
+  ok "Réglage d'Ollama posé par Aether retiré (relancez Ollama pour qu'il en tienne compte)"
+}
+
 # ---------------------------------------------------------------- tâches macOS
 
 agent_plist() { # agent_plist <label> <secondes ou vide> <programme> [arguments…]
@@ -158,6 +206,8 @@ if [ "$desinstaller" = 1 ]; then
   decharger "$LABEL_MAJ"
   quitter_aether
   reglages_claude retirer || true
+  retirer_hooks_agents
+  retirer_correction_ollama
   rm -rf "${AETHER_APPLICATIONS:-/Applications}/Aether.app" "$HOME/Applications/Aether.app" "${AETHER_DIR:?}/bin" "${AETHER_DIR:?}/version"
   ok "Aether est retiré. La configuration reste dans $AETHER_DIR/config.json."
   exit 0

@@ -56,7 +56,7 @@ function Cadre(props: { children: React.ReactNode; droite?: React.ReactNode }) {
   return (
     <div className="page">
       <header className="entete">
-        <img src="/logo.svg" alt="" className="ae-logo" />
+        <img src={`${import.meta.env.BASE_URL}logo.svg`} alt="" className="ae-logo" />
         <span className="ae-titre marque">Aether</span>
         <span className="entete__droite">{props.droite}</span>
       </header>

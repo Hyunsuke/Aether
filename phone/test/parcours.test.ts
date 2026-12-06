@@ -130,3 +130,23 @@ test('phrases de la page', () => {
   const d = { resultat: 'refusee', via: 'telephone', poste: { id: 'x', nom: 'Mac de Julie' } } as Decision;
   assert.equal(phraseResultat(d), 'Bloqué. L’ordinateur de Julie en est informé.');
 });
+
+test('connexion : le service ouvre la session tout de suite (pas de « C’est moi »), sans attente', async () => {
+  const appels: string[] = [];
+  const faux = (async (url: string | URL | Request) => {
+    appels.push(String(url));
+    return new Response(JSON.stringify({ etat: 'ouverte', jeton: 'jeton-direct' }), { status: 200 });
+  }) as typeof fetch;
+  assert.equal(await creerApi('https://exemple.test', () => null, faux).connexion('a@b.example', 'mot-de-passe'), 'jeton-direct');
+  assert.deepEqual(appels, ['https://exemple.test/v1/auth/connexion']);
+});
+
+test('connexion : réponse sans jeton ni demande, erreur claire et aucune attente', async () => {
+  const appels: string[] = [];
+  const faux = (async (url: string | URL | Request) => {
+    appels.push(String(url));
+    return new Response(JSON.stringify({ etat: 'en_attente' }), { status: 200 });
+  }) as typeof fetch;
+  await assert.rejects(creerApi('https://exemple.test', () => null, faux).connexion('a@b.example', 'mot-de-passe'), /Réponse inattendue/);
+  assert.deepEqual(appels, ['https://exemple.test/v1/auth/connexion']);
+});

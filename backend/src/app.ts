@@ -13,7 +13,7 @@ import { depasse, QUINZE_MIN, TROP_D_ESSAIS } from './limite.ts';
 const ROLES = ['dirigeant', 'associe', 'prestataire', 'salarie'];
 
 export function buildApp() {
-  // Behind a proxy (Render, Cloudflare tunnel), TRUST_PROXY=1 makes req.ip the client's address,
+  // Behind a proxy (Caddy, Cloudflare tunnel), TRUST_PROXY=1 makes req.ip the client's address,
   // which the rate limits count by. Without a proxy, leave it unset: the header could be forged.
   const app = Fastify({ logger: process.env.NODE_ENV === 'production', trustProxy: process.env.TRUST_PROXY === '1' });
   // Bearer tokens, no cookies: reflecting the origin is safe.

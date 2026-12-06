@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aether · scan gratuit</title>
+<link rel="icon" href="../../ui/logo.svg">
+<link rel="stylesheet" href="../../ui/tokens.css">
+<link rel="stylesheet" href="../../ui/components.css">
+<style>
+  .page { max-width: 760px; margin: 0 auto; padding: 32px clamp(16px, 4vw, 32px) 64px; display: flex; flex-direction: column; gap: 24px; }
+  .marque { display: flex; align-items: center; gap: 10px; font: 700 20px var(--ae-police-titre); }
+  h1 { font-size: clamp(28px, 5vw, 42px); line-height: 1.12; margin: 0; }
+  label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: 14px; }
+  select, input { min-height: 48px; padding: 0 14px; border-radius: 10px; border: 1.5px solid var(--ae-trait); background: #fff; font: 500 16px var(--ae-police-texte); }
+  select:focus-visible, input:focus-visible { outline: 2px solid var(--ae-iris); outline-offset: 2px; }
+  .garanties { display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: 14px; color: var(--ae-ardoise); margin: 0; padding: 0; list-style: none; }
+  .garanties li::before { content: '✓ '; color: var(--ae-violet); font-weight: 700; }
+  .etape { display: flex; gap: 14px; align-items: flex-start; }
+  .etape__n { width: 32px; height: 32px; border-radius: 50%; background: var(--ae-violet); color: #fff; display: grid; place-items: center; font: 700 15px var(--ae-police-titre); flex-shrink: 0; }
+  pre { margin: 8px 0 0; padding: 12px 14px; border-radius: 10px; background: var(--ae-nuit); color: var(--ae-lilas); font-size: 13px; overflow-x: auto; }
+</style>
+</head>
+<body class="ae-base">
+<main class="page">
+  <div class="marque"><img class="ae-logo" src="../../ui/logo.svg" alt="">Aether</div>
+  <div>
+    <p class="ae-surtitre">Scan gratuit · 5 minutes</p>
+    <h1 class="ae-titre">Combien d'IA ont accès aux données de votre entreprise ?</h1>
+    <p class="ae-discret" style="font-size:17px;line-height:1.5">Vos équipes utilisent déjà ChatGPT, Copilot ou d'autres assistants. Le scan vous montre lesquels sont sur cet ordinateur, en mots simples.</p>
+  </div>
+  <ul class="garanties">
+    <li>Aucun email ni fichier n'est lu</li>
+    <li>Rien n'est envoyé à un serveur</li>
+    <li>Rien n'est installé</li>
+  </ul>
+
+  <form class="ae-carte" id="form" style="display:flex;flex-direction:column;gap:16px">
+    <label>Votre métier
+      <select id="metier" required>
+        <option value="comptable">Cabinet comptable</option>
+        <option value="immobilier">Agence immobilière</option>
+        <option value="sante">Cabinet de santé</option>
+        <option value="artisan">Artisan, BTP</option>
+        <option value="autre">Autre</option>
+      </select>
+    </label>
+    <label>Combien d'IA pensez-vous avoir dans l'entreprise ?
+      <input id="estimation" type="number" min="0" max="99" value="2" inputmode="numeric" required>
+    </label>
+    <button class="ae-bouton ae-bouton--principal" type="submit">Lancer le scan gratuit</button>
+  </form>
+
+  <section id="suite" hidden class="ae-carte" style="display:flex;flex-direction:column;gap:18px" aria-live="polite">
+    <div class="etape"><span class="etape__n">1</span><div><strong>Téléchargez et ouvrez l'application de scan.</strong>
+      <p class="ae-discret" style="margin:4px 0 0">Elle n'est pas signée par Apple : à la première ouverture, faites un clic droit sur l'app → « Ouvrir ». Pour l'équipe, depuis le dépôt :</p>
+      <pre>cd mac &amp;&amp; swift run aether-scan</pre></div></div>
+    <div class="etape"><span class="etape__n">2</span><div><strong>Le résultat s'ouvre ici, dans votre navigateur.</strong>
+      <p class="ae-discret" style="margin:4px 0 0">Il compare ce qu'Aether a trouvé à votre estimation, sans rien envoyer à personne.</p></div></div>
+  </section>
+
+  <p class="ae-discret" style="font-size:13px">Démonstration · aucun abonnement, aucune carte bancaire. Votre prestataire informatique peut aussi lancer le scan pour vous.</p>
+</main>
+<script>
+const form = document.getElementById('form');
+form.addEventListener('submit', (e) => {
+  e.preventDefault();
+  localStorage.setItem('aether-scan', JSON.stringify({
+    metier: document.getElementById('metier').value,
+    estimation: Number(document.getElementById('estimation').value),
+  }));
+  const suite = document.getElementById('suite');
+  suite.hidden = false;
+  suite.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+});
+</script>
+</body>
+</html>
