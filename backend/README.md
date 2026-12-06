@@ -49,14 +49,9 @@ Un prestataire ne voit une organisation cliente que si une ligne `acces` le reli
 
 Migrations : `migrations/NNN_nom.sql`, appliquées une seule fois, dans l'ordre, au démarrage (`npm run migrate` pour les lancer seules).
 
-## Base Neon
+## Base de données
 
-Le projet Neon est lié par `neon.ts` (`neon init`). `neon deploy` écrit les accès dans `backend/.env.local` (ignoré par git, ne jamais le commiter) ; `npm start` et `npm run migrate` le lisent s'il existe.
-
-- `DATABASE_URL` : connexion mutualisée (hôte `-pooler`), pour les requêtes de l'application
-- `DATABASE_URL_UNPOOLED` : connexion directe, pour les migrations (le pooler ne garde pas l'état de session)
-
-Sans `.env.local`, tout part sur le PostgreSQL docker local. `npm test` utilise toujours le docker local.
+`npm start`, `npm run migrate` et `npm run demo` lisent `backend/.env.local` s'il existe (ignoré par git, ne jamais le commiter) : `DATABASE_URL` y désigne une autre base. Sans lui, tout part sur le PostgreSQL docker local. `npm test` utilise toujours le docker local.
 
 ## Emails (Brevo)
 
@@ -76,5 +71,3 @@ Sans `BREVO_API_KEY`, rien ne part : les emails sont affichés dans le terminal.
 Le service tourne en Docker sur le Mac mini, avec son PostgreSQL, derrière `https://aether.hyunsuke.fr` : image `ghcr.io/hyunsuke/aether-backend` (`distribution/backend.Dockerfile`), publiée à chaque release et installée par watchtower. Les migrations passent au démarrage. Mode d'emploi : [distribution/README.md](../distribution/README.md).
 
 Variables posées par `distribution/compose.yml` : `DATABASE_URL`, `TRUST_PROXY=1`, `CONSOLE_URL`, `PHONE_URL`, `BREVO_API_KEY`, `EMAIL_EXPEDITEUR`, `AETHER_DEMO` (0 par défaut). Les clés des notifications push (VAPID) sont créées au premier démarrage et gardées dans `/data/vapid.json` (volume), sauf si `VAPID_PUBLIQUE` et `VAPID_PRIVEE` sont données.
-
-Neon et Render restent possibles (`DATABASE_URL` vers Neon, `npm start`), mais l'offre gratuite de Render s'endort après 15 minutes : le premier appel prend ≈ 50 s et le hook refuse tout pendant ce temps.

@@ -1,4 +1,3 @@
-# Secrets written by neon deploy, never committed.
+# Local secrets, never committed.
 .env*
-.neon
 node_modules/
