@@ -52,9 +52,10 @@
   </form>
 
   <section id="suite" hidden class="ae-carte" style="display:flex;flex-direction:column;gap:18px" aria-live="polite">
-    <div class="etape"><span class="etape__n">1</span><div><strong>Téléchargez et ouvrez l'application de scan.</strong>
-      <p class="ae-discret" style="margin:4px 0 0">Elle n'est pas signée par Apple : à la première ouverture, faites un clic droit sur l'app → « Ouvrir ». Pour l'équipe, depuis le dépôt :</p>
-      <pre>cd mac &amp;&amp; swift run aether-scan</pre></div></div>
+    <div class="etape"><span class="etape__n">1</span><div style="min-width:0;flex:1"><strong>Sur ce Mac, ouvrez le Terminal et collez cette commande.</strong>
+      <p class="ae-discret" style="margin:4px 0 0">Le Terminal est dans Applications → Utilitaires. Collez, puis appuyez sur Entrée. Le scan prend quelques secondes ; le programme reste dans un dossier temporaire, rien n'est installé.</p>
+      <pre id="commande">curl -fsSL https://github.com/Hyunsuke/Aether/releases/latest/download/aether-scan -o /tmp/aether-scan &amp;&amp; chmod +x /tmp/aether-scan &amp;&amp; /tmp/aether-scan</pre>
+      <button class="ae-bouton ae-bouton--contour" type="button" id="copier" style="margin-top:8px">Copier la commande</button></div></div>
     <div class="etape"><span class="etape__n">2</span><div><strong>Le résultat s'ouvre ici, dans votre navigateur.</strong>
       <p class="ae-discret" style="margin:4px 0 0">Il compare ce qu'Aether a trouvé à votre estimation, sans rien envoyer à personne.</p></div></div>
   </section>
@@ -72,6 +73,15 @@ form.addEventListener('submit', (e) => {
   const suite = document.getElementById('suite');
   suite.hidden = false;
   suite.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+});
+const copier = document.getElementById('copier');
+copier.addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(document.getElementById('commande').textContent);
+    copier.textContent = 'Copiée ✓';
+  } catch {
+    copier.textContent = 'Sélectionnez la commande et copiez-la';
+  }
 });
 </script>
 </body>
