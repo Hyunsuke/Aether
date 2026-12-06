@@ -286,10 +286,17 @@ jobs:
           bash distribution/install.sh --archive "$RUNNER_TEMP/Aether-mac.zip" --serveur http://127.0.0.1:4790 --jeton "$JETON" --sans-mise-a-jour --sans-demarrage
           grep -q aether-hook "$HOME/.claude/settings.json"
           # Une lecture de secrets est refusée par le serveur, une commande ordinaire passe.
-          echo '{"tool_name":"Read","tool_input":{"file_path":"/x/.env"},"cwd":"/tmp","session_id":"ci"}' | "$HOME/.aether/bin/aether-hook" | grep -q '"permissionDecision":"deny"'
-          [ -z "$(echo '{"tool_name":"Bash","tool_input":{"command":"ls"},"cwd":"/tmp","session_id":"ci"}' | "$HOME/.aether/bin/aether-hook")" ]
+          SECRETS="$(echo '{"tool_name":"Read","tool_input":{"file_path":"/x/.env"},"cwd":"/tmp","session_id":"ci"}' | "$HOME/.aether/bin/aether-hook")"
+          echo "Lecture de .env : $SECRETS"
+          echo "$SECRETS" | grep -q '"permissionDecision":"deny"'
+          LS="$(echo '{"tool_name":"Bash","tool_input":{"command":"ls"},"cwd":"/tmp","session_id":"ci"}' | "$HOME/.aether/bin/aether-hook")"
+          echo "ls : ${LS:-(rien : autorisé)}"
+          [ -z "$LS" ]
           bash distribution/install.sh --desinstaller
           if grep -q aether-hook "$HOME/.claude/settings.json"; then echo "le hook est resté branché"; exit 1; fi
+      - name: Journal du serveur
+        if: failure()
+        run: cat "$RUNNER_TEMP/serveur.log" || true
       - name: Archiver Aether.app
         run: ditto -c -k --keepParent build/Aether.app Aether.app.zip
       - uses: actions/upload-artifact@v7
