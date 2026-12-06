@@ -50,7 +50,9 @@ test('la dirigeante se connecte, décide depuis son téléphone, la décision ar
   const enAttente = await api.decisions(org, 'en_attente');
   const d = enAttente.find((x) => x.id === action.decision_id)!;
   assert.ok(d, 'la demande apparaît sur le téléphone');
-  assert.match(d.question, /Mac de Julie/);
+  // La question nomme la personne (« L’assistant de Julie … ») ; le Mac est dans d.poste.
+  assert.match(d.question, /de Julie/);
+  assert.equal(d.poste.nom, 'Mac de Julie');
   assert.equal(d.conseil, 'bloquer');
   assert.match(phraseDelai(d.expire_le, (await api.reglages(org)).sans_reponse), /^Sans réponse dans (une minute|\d+ minutes), l’action est annulée\.$/);
 

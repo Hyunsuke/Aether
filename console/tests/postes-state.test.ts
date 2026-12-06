@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { posteStatus, readSignalsAwaited, reconcileSignalsAwaited, saveSignalsAwaited, validVacationDate, withoutAwaitedSignal } from '../src/postes-state.ts';
-import type { Poste } from '../src/types.ts';
+import { depuis, vueParc, posteStatus, readSignalsAwaited, reconcileSignalsAwaited, saveSignalsAwaited, validVacationDate, withoutAwaitedSignal } from '../src/postes-state.ts';
+import type { Personne, Poste } from '../src/types.ts';
 
 function memoryStorage(): Storage {
   const values = new Map<string, string>();
@@ -59,4 +59,40 @@ test('le congé impose une vraie date future', () => {
   assert.equal(validVacationDate('2026-12-04', '2026-12-05'), false);
   assert.equal(validVacationDate('2026-02-31', '2026-01-01'), false);
   assert.equal(validVacationDate('demain', '2026-12-05'), false);
+});
+
+test('un poste où le dirigeant a suspendu Aether est à regarder, même actif', () => {
+  const actif = { ...poste(new Date().toISOString()), etat: 'actif' as const };
+  assert.equal(posteStatus(actif).label, 'OK');
+  const suspendu = posteStatus({ ...actif, protection_suspendue: true });
+  assert.equal(suspendu.label, 'À regarder');
+  assert.match(suspendu.detail, /suspendu/);
+});
+
+test('vue d’ensemble : chaque ordinateur relié, puis les personnes sans ordinateur, les problèmes d’abord', () => {
+  const personne = (id: string, nom: string, role: Personne['role'] = 'salarie'): Personne => ({ id, organisation_id: 'org', nom, email: `${id}@x.example`, role, note_lue_le: null });
+  const julie = personne('p-julie', 'Julie');
+  const karim = personne('p-karim', 'Karim');
+  const lea = personne('p-lea', 'Léa');
+  const bertin = personne('p-bertin', 'Bertin', 'prestataire');
+  const sur = (id: string, p: Personne, etat: Poste['etat'], extra: Partial<Poste> = {}): Poste => ({ ...poste('2026-12-05T09:00:00.000Z', etat), id, nom: `Mac de ${p.nom}`, personne: p, agents_branches: ['claude-code'], ...extra });
+  const vue = vueParc([julie, karim, lea, bertin, personne('p-tom', 'Tom')], [
+    sur('m1', julie, 'actif'),
+    sur('m2', karim, 'aether_arrete'),
+    sur('m3', lea, 'actif', { protection_suspendue: true, agents_branches: [] }),
+    sur('m4', personne('p-ancien', 'Ancien'), 'retire'),
+  ]);
+  assert.deepEqual(vue.lignes.map((l) => [l.personne, l.etat]), [['Karim', 'aether_arrete'], ['Tom', 'pas_relie'], ['Léa', 'suspendu'], ['Julie', 'actif']]);
+  assert.deepEqual([vue.relies, vue.actifs, vue.inactifs, vue.pasRelies], [3, 2, 1, 1]);
+  assert.equal(vue.lignes.find((l) => l.personne === 'Léa')?.claudeCode, false);
+  assert.equal(vue.lignes.find((l) => l.personne === 'Tom')?.ordinateur, null);
+});
+
+test('depuis : durée lisible depuis le dernier signal', () => {
+  const t = Date.parse('2026-12-06T12:00:00Z');
+  assert.equal(depuis(null, t), 'jamais');
+  assert.equal(depuis('2026-12-06T11:59:40Z', t), 'à l’instant');
+  assert.equal(depuis('2026-12-06T11:48:00Z', t), 'il y a 12 min');
+  assert.equal(depuis('2026-12-06T09:00:00Z', t), 'il y a 3 h');
+  assert.equal(depuis('2026-12-03T12:00:00Z', t), 'il y a 3 j');
 });

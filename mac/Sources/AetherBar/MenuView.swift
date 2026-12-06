@@ -8,7 +8,9 @@ struct MenuView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
-            if let f = model.selected {
+            if !model.relie {
+                RelierView()
+            } else if let f = model.selected {
                 DetailView(finding: f)
             } else {
                 tabs
@@ -35,11 +37,14 @@ struct MenuView: View {
             LogoView(size: 30)
             VStack(alignment: .leading, spacing: 1) {
                 Text("Aether").font(.system(size: 16, weight: .bold, design: .rounded))
-                Text(model.result?.host ?? "Analyse en cours…").font(.system(size: 12)).foregroundStyle(Palette.ardoise)
+                Text(model.config.organisation.map { "\($0) · \(model.result?.host ?? "")" } ?? model.result?.host ?? "Analyse en cours…")
+                    .font(.system(size: 12)).foregroundStyle(Palette.ardoise).lineLimit(1)
             }
             Spacer()
             if model.breaker {
                 chip("Disjoncteur ouvert", bg: Palette.corail)
+            } else if model.suspendu {
+                chip("Suspendu par le dirigeant", bg: Palette.corailPale)
             } else if model.riskCount > 0 {
                 chip("\(model.riskCount) point\(model.riskCount > 1 ? "s" : "") à traiter", bg: Palette.corailPale)
             } else if model.result != nil {
@@ -173,7 +178,7 @@ struct MenuView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 14) {
                 statusLine("Hook Claude Code", model.result?.hookInstalled == true ? "branché" : "non branché", ok: model.result?.hookInstalled == true)
-                statusLine("Serveur", model.serverReachable == true ? "joignable" : model.serverReachable == false ? "injoignable" : "…", ok: model.serverReachable == true)
+                statusLine("Service", !model.relie ? "pas relié" : model.serverReachable == true ? "relié" : model.serverReachable == false ? "injoignable" : "…", ok: model.relie && model.serverReachable == true)
             }
             HStack(spacing: 8) {
                 Button(model.scanning ? "Analyse…" : "Analyser") { model.refresh() }
@@ -181,7 +186,12 @@ struct MenuView: View {
                 Button("Ouvrir la console") { model.openConsole() }
                     .buttonStyle(PrimaryButtonStyle())
                 Spacer()
-                Button("Quitter") { NSApp.terminate(nil) }
+                if model.relie {
+                    Button("Délier") { model.delier() }
+                        .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Palette.ardoise)
+                        .help("Ce Mac ne sera plus relié à l’entreprise : les actions des IA seront refusées jusqu’à une nouvelle connexion.")
+                }
+                Button("Quitter") { model.quitter() }
                     .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Palette.ardoise)
             }
         }
@@ -285,5 +295,67 @@ struct DetailView: View {
             .padding(16)
         }
         .frame(maxHeight: 520)
+    }
+}
+
+/// Relier ce Mac à une entreprise : avec le compte du dirigeant, ou avec le code d'une invitation.
+struct RelierView: View {
+    @EnvironmentObject var model: AppModel
+    @State private var email = ""
+    @State private var motDePasse = ""
+    @State private var code = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Reliez ce Mac à votre entreprise").font(.system(size: 15, weight: .bold, design: .rounded))
+            Text("Tant qu’il n’est pas relié, Aether refuse les actions des IA sur ce Mac.")
+                .font(.system(size: 12)).foregroundStyle(Palette.ardoise).fixedSize(horizontal: false, vertical: true)
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("AVEC VOTRE COMPTE").font(.system(size: 10.5, weight: .bold)).tracking(0.8).foregroundStyle(Palette.ardoise)
+                TextField("Email", text: $email).textFieldStyle(.roundedBorder).textContentType(.username)
+                SecureField("Mot de passe", text: $motDePasse).textFieldStyle(.roundedBorder)
+                    .onSubmit(connecter)
+                HStack {
+                    Button(model.enCours ? "Connexion…" : "Se connecter", action: connecter)
+                        .buttonStyle(PrimaryButtonStyle())
+                        .disabled(model.enCours || email.isEmpty || motDePasse.isEmpty)
+                    Spacer()
+                    Button("Créer un compte") { model.creerUnCompte() }
+                        .buttonStyle(.plain).font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.violet)
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("AVEC UN CODE D’INVITATION").font(.system(size: 10.5, weight: .bold)).tracking(0.8).foregroundStyle(Palette.ardoise)
+                HStack {
+                    TextField("MOREL-7K2QX9AB", text: $code).textFieldStyle(.roundedBorder)
+                        .onSubmit(rejoindre)
+                    Button("Rejoindre", action: rejoindre)
+                        .buttonStyle(OutlineButtonStyle())
+                        .disabled(model.enCours || code.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+                Text("Le code est dans l’email d’invitation, ou dans la console : Équipe → Ajouter un ordinateur.")
+                    .font(.system(size: 11)).foregroundStyle(Palette.ardoise).fixedSize(horizontal: false, vertical: true)
+            }
+
+            if let e = model.erreur {
+                Text(e).font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.corail)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(16)
+        .onAppear { NSApp.activate(ignoringOtherApps: true) }
+    }
+
+    private func connecter() {
+        guard !email.isEmpty, !motDePasse.isEmpty, !model.enCours else { return }
+        model.seConnecter(email: email, motDePasse: motDePasse)
+        motDePasse = ""
+    }
+
+    private func rejoindre() {
+        guard !code.isEmpty, !model.enCours else { return }
+        model.rejoindre(code: code)
     }
 }

@@ -3,9 +3,18 @@ import AppKit
 import SwiftUI
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// Liens aether://rejoindre?code=… (page d'invitation). Gardés jusqu'à ce que le modèle les prenne.
+    nonisolated(unsafe) static var liensEnAttente: [URL] = []
+    static let lienRecu = Notification.Name("fr.aether.lien")
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Pas d'icône dans le Dock : Aether vit dans la barre de menus.
         NSApp.setActivationPolicy(.accessory)
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        AppDelegate.liensEnAttente.append(contentsOf: urls)
+        NotificationCenter.default.post(name: AppDelegate.lienRecu, object: nil)
     }
 }
 
@@ -27,7 +36,6 @@ struct AetherBarApp: App {
         }
         _model = StateObject(wrappedValue: AppModel())
     }
-
     var body: some Scene {
         MenuBarExtra {
             MenuView().environmentObject(model)

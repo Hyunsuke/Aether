@@ -193,4 +193,6 @@ test('décisions à prendre : par personne, et récentes', async () => {
   await c.decider(r.decision_id!, 'p-bertin', 'refusee', 'console');
   assert.equal((await c.decisionsPour('org-morel', 'p-bertin')).length, 0);
   assert.equal((await c.decisionsPour('org-morel', 'p-claire', 'recentes'))[0].resultat, 'refusee');
+  assert.equal((await c.decisionsPour('org-morel', 'p-bertin', 'recentes')).length, 1, 'celui à qui on a demandé');
+  assert.deepEqual(await c.decisionsPour('org-morel', 'p-julie', 'recentes'), [], 'pas les autres salariés');
 });

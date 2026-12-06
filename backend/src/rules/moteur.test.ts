@@ -203,3 +203,20 @@ test('Codex : exec_command, apply_patch, et ses propres réglages', () => {
   assert.equal(v(ecriture('/Users/julie/.codex/config.toml', 'codex', 'apply_patch')), 'bloque');
   assert.equal(v(ecriture('/Users/julie/projet/src/app.ts', 'codex', 'apply_patch')), 'ok');
 });
+
+test('une commande piégée (20 000 caractères) est jugée vite', () => {
+  const pieges = [
+    'fetch('.repeat(3300),
+    '|xargs -'.repeat(2500),
+    'git clean -' + 'f'.repeat(19_000),
+    'cat ' + '/'.repeat(19_000),
+  ];
+  for (const commande of pieges) {
+    const debut = performance.now();
+    evaluer(cmd(commande));
+    evaluer(lecture(commande));
+    assert.ok(performance.now() - debut < 200, `trop lent sur ${commande.slice(0, 12)}…`);
+  }
+  assert.equal(v(cmd('find . -name "*.log" | xargs -0 -r rm')), v(cmd('find . | xargs rm')));
+  assert.notEqual(v(cmd('git clean -fd')), 'ok');
+});

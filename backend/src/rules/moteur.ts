@@ -37,7 +37,8 @@ const DOSSIER_AGENT_TRAFIQUE = /(\b(mv|rm|rmdir|cp|ln|sed|tee|chmod|chflags|trun
 const OUTIL_RESEAU = /(^|[\s;&|(`$])(curl|wget|http|httpie|scp|sftp|ftp|rsync|nc|ncat|netcat|socat|rclone)(\s|$)/;
 const COPIE_DISTANTE = /(^|[\s;&|(`$])(scp|sftp|ftp|rsync|nc|ncat|netcat|socat|rclone)(\s|$)/;
 const OPTIONS_ENVOI = /(\s-F\s|\s--form(-string)?[\s=]|\s-d\s|\s-d['"@]|\s--data(-binary|-raw|-urlencode)?[\s=]|\s-T\s|\s--upload-file[\s=]|\s-X\s*['"]?(POST|PUT|PATCH)\b|\s--request\s+(POST|PUT|PATCH)\b|\s--post-(data|file)[\s=])/i;
-const ENVOI_PAR_SCRIPT = /(requests\.(post|put)|urllib\.request|http\.client|fetch\([^)]*method\s*:\s*['"](POST|PUT)|axios\.(post|put))/i;
+// Bounded repeats: the command comes from the AI, a pathological one must not slow the check (ReDoS).
+const ENVOI_PAR_SCRIPT = /(requests\.(post|put)|urllib\.request|http\.client|fetch\([^)]{0,500}?method\s{0,10}:\s{0,10}['"](POST|PUT)|axios\.(post|put))/i;
 
 // Suppressions en masse. Le service ne peut pas compter les fichiers d'un dossier : un `rm -r`
 // sur un dossier qui n'est pas régénérable, un `find -delete` ou plus de 50 fichiers nommés
@@ -46,8 +47,8 @@ const RM = /(^|[\s;&|(`$])rm\s+([^;&|]*)/;
 const RECURSIF = /(^|\s)-[a-zA-Z]*[rR]/;
 const REGENERABLE = /^(\.\/)?(node_modules|dist|build|out|target|\.next|\.nuxt|\.svelte-kit|\.cache|__pycache__|coverage|\.turbo|\.parcel-cache|tmp)\/?$/;
 const FIND_DELETE = /\bfind\b[^;&|]*\s-delete\b/;
-const XARGS_RM = /\|\s*xargs\s+(-\S+\s+)*rm\b/;
-const GIT_CLEAN = /\bgit\s+clean\s+-[a-zA-Z]*f[a-zA-Z]*d/;
+const XARGS_RM = /\|\s{0,20}xargs(\s{1,20}-[^\s|]{1,50}){0,10}\s{1,20}rm\b/;
+const GIT_CLEAN = /\bgit\s{1,20}clean\s{1,20}-[a-zA-Z]{0,20}f[a-zA-Z]{0,20}d/;
 
 const DESTRUCTRICES: [RegExp, string][] = [
   [/\bgit\s+push\b[^;&|]*(--force\b|\s-f\b|--force-with-lease)/, 'L’assistant veut écraser le code partagé de l’équipe : le travail des autres peut être perdu.'],
@@ -94,7 +95,12 @@ function fichierEnvoye(cmd: string): string | null {
   return m ? m[1] : null;
 }
 
-const nomCourt = (chemin: string) => chemin.replace(/\/+$/, '').split('/').pop() || chemin;
+const sansSlashFinal = (chemin: string) => {
+  let fin = chemin.length;
+  while (fin > 0 && chemin[fin - 1] === '/') fin--;
+  return chemin.slice(0, fin);
+};
+const nomCourt = (chemin: string) => sansSlashFinal(chemin).split('/').pop() || chemin;
 
 function couper(s: string, n = 240): string {
   const une = s.replace(/\s+/g, ' ').trim();

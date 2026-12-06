@@ -91,6 +91,8 @@ paths:
       description: |
         Si la personne a un téléphone abonné aux notifications, la réponse est `en_attente` et une notification
         « C'est moi » part. Sinon (première connexion), la session est ouverte directement.
+        Pour l'instant la session est toujours ouverte directement : « C'est moi » s'active avec
+        `CONFIRMATION_TELEPHONE=1` quand la page téléphone `/connexion/{demande_id}` existera.
         Le message d'erreur ne révèle jamais si le compte existe.
       security: []
       requestBody:
@@ -117,6 +119,7 @@ paths:
                       demande_id: { type: string }
                       lieu: { type: string, example: Lyon · Mac · à l'instant }
         '401': { description: Email ou mot de passe incorrect }
+        '429': { description: Plus de 10 essais pour cet email (ou 100 depuis cette adresse) en 15 minutes }
   /v1/auth/connexion/{demande_id}:
     get:
       tags: [Comptes]
@@ -164,6 +167,26 @@ paths:
                 properties:
                   personne: { $ref: '#/components/schemas/Personne' }
                   organisations: { type: array, items: { $ref: '#/components/schemas/Organisation' } }
+                  invitations:
+                    type: array
+                    description: Organisations qui ont ajouté ce prestataire et attendent sa réponse
+                    items: { type: object, properties: { id: { type: string }, nom: { type: string } } }
+  /v1/moi/invitations/{organisation_id}/accepter:
+    post:
+      tags: [Comptes]
+      summary: Le prestataire accepte une organisation qui l'a ajouté (il la voit et peut décider ensuite)
+      parameters: [ { name: organisation_id, in: path, required: true, schema: { type: string } } ]
+      responses:
+        '204': { description: Acceptée }
+        '404': { description: Pas d'invitation en attente }
+  /v1/moi/invitations/{organisation_id}/refuser:
+    post:
+      tags: [Comptes]
+      summary: Le prestataire refuse une organisation qui l'a ajouté
+      parameters: [ { name: organisation_id, in: path, required: true, schema: { type: string } } ]
+      responses:
+        '204': { description: Refusée }
+        '404': { description: Pas d'invitation en attente }
 
   # ------------------------------------------------------------------ Organisation
   /v1/organisation/accueil:
@@ -204,6 +227,10 @@ paths:
     post:
       tags: [Organisation]
       summary: Ajouter une personne (envoie le lien d'installation et la note d'information)
+      description: |
+        Réservé au dirigeant ou au prestataire autorisé. Un prestataire déjà inscrit (même email) n'est pas
+        dupliqué : il est invité et ne voit l'organisation qu'après l'avoir acceptée (`/v1/moi/invitations`).
+        `invitation_envoyee` dit si l'email est parti. Une organisation de démo n'écrit qu'à des adresses `.example`.
       parameters: [ { $ref: '#/components/parameters/OrganisationId' } ]
       requestBody:
         required: true
@@ -218,8 +245,38 @@ paths:
                 role: { $ref: '#/components/schemas/Role' }
       responses:
         '201':
-          description: Créée
-          content: { application/json: { schema: { $ref: '#/components/schemas/Personne' } } }
+          description: Créée (ou accès donné à un prestataire existant)
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Personne'
+                  - { type: object, properties: { invitation_envoyee: { type: boolean } } }
+  /v1/personnes/{personne_id}/renvoyer:
+    post:
+      tags: [Organisation]
+      summary: Renvoyer la note d'information et un nouveau lien d'installation à un salarié déjà présent
+      parameters: [ { name: personne_id, in: path, required: true, schema: { type: string } } ]
+      responses:
+        '200':
+          description: Envoi tenté
+          content: { application/json: { schema: { type: object, properties: { invitation_envoyee: { type: boolean } } } } }
+        '409': { description: Cette personne n'est pas salariée }
+  /v1/personnes/{personne_id}/depart:
+    post:
+      tags: [Organisation]
+      summary: Départ d'une personne
+      description: |
+        Réservé au dirigeant ou au prestataire autorisé. La personne reste dans l'historique (décisions, actions)
+        mais perd ses sessions et sa connexion, disparaît de `GET /v1/personnes` et ne reçoit plus de demandes.
+        Ses postes sont détachés et leur historique archivé. Un prestataire d'une autre organisation perd seulement
+        l'accès à celle-ci.
+      parameters:
+        - $ref: '#/components/parameters/OrganisationId'
+        - { name: personne_id, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Fait }
+        '409': { description: Soi-même, ou dernier dirigeant de l'organisation }
   /v1/personnes/{personne_id}/note-lue:
     post:
       tags: [Organisation]
@@ -236,6 +293,7 @@ paths:
     post:
       tags: [Postes]
       summary: Créer un lien d'installation pour l'organisation
+      description: Réservé au dirigeant, à l'associé et au prestataire qui peut décider. Un salarié reçoit 403.
       parameters: [ { $ref: '#/components/parameters/OrganisationId' } ]
       responses:
         '201':
@@ -245,7 +303,7 @@ paths:
               schema:
                 type: object
                 properties:
-                  code_installation: { type: string, example: MOREL-7K2Q }
+                  code_installation: { type: string, example: MOREL-7K2QX9AB }
                   url: { type: string }
                   expire_le: { type: string, format: date-time }
   /v1/postes/enrolement:
@@ -276,6 +334,7 @@ paths:
                   poste_id: { type: string }
                   jeton: { type: string }
         '404': { description: Code inconnu ou expiré }
+        '429': { description: Plus de 30 essais depuis cette adresse en 15 minutes }
   /v1/postes:
     get:
       tags: [Postes]
@@ -288,7 +347,8 @@ paths:
   /v1/postes/{poste_id}:
     patch:
       tags: [Postes]
-      summary: En congé, retirer, changer d'utilisateur
+      summary: En congé, retirer, changer d'utilisateur, suspendre Aether
+      description: Réservé à la direction (dirigeant, associé, prestataire). Un salarié reçoit 403.
       parameters: [ { $ref: '#/components/parameters/PosteId' } ]
       requestBody:
         required: true
@@ -298,8 +358,9 @@ paths:
               type: object
               properties:
                 en_conge_jusquau: { type: string, format: date, nullable: true }
-                personne_id: { type: string, description: Changement d'utilisateur (l'historique est archivé) }
+                personne_id: { type: string, nullable: true, description: Changement d'utilisateur (l'historique est archivé). null détache le poste sans le réaffecter }
                 retirer: { type: boolean }
+                protection_suspendue: { type: boolean, description: "true : Aether n'arrête plus rien sur ce poste (toute action est autorisée) jusqu'à false. Le disjoncteur ouvert l'emporte toujours." }
       responses:
         '200':
           description: Poste à jour
@@ -318,6 +379,25 @@ paths:
           content: { application/json: { schema: { $ref: '#/components/schemas/Commande' } } }
 
   # ------------------------------------------------------------------ Côté poste
+  /v1/postes/{poste_id}/commandes/{commande_id}:
+    get:
+      tags: [Postes]
+      summary: État d'une commande (appliquée par le Mac ou non)
+      parameters:
+        - $ref: '#/components/parameters/PosteId'
+        - { name: commande_id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Commande'
+                  - type: object
+                    properties:
+                      resultat: { type: string, nullable: true }
+                      appliquee_le: { type: string, format: date-time, nullable: true }
   /v1/evenements:
     post:
       tags: [Côté poste]
@@ -352,6 +432,7 @@ paths:
                 type: object
                 properties:
                   disjoncteur_ouvert: { type: boolean }
+                  protection_suspendue: { type: boolean, description: Aether suspendu sur ce poste par la direction (l'app l'affiche) }
                   commandes: { type: array, items: { $ref: '#/components/schemas/Commande' } }
   /v1/postes/moi/demandes:
     get:
@@ -390,6 +471,7 @@ paths:
         - { name: filtre, in: query, schema: { enum: [tout, retenues, bloquees, autorisees] } }
         - { name: poste_id, in: query, schema: { type: string } }
         - { name: apres, in: query, description: Curseur de pagination, schema: { type: string } }
+        - { name: archives, in: query, description: Historique archivé au changement d'utilisateur d'un poste, schema: { type: boolean, default: false } }
       responses:
         '200':
           description: OK
@@ -559,6 +641,7 @@ paths:
                 keys: { type: object, properties: { p256dh: { type: string }, auth: { type: string } } }
       responses:
         '201': { description: Abonné }
+        '400': { description: Adresse qui n'est pas celle d'un service de notification des navigateurs (Google, Apple, Mozilla, Microsoft) }
   /v1/notifications/cle-publique:
     get:
       tags: [Notifications]
@@ -678,6 +761,8 @@ components:
         etat: { enum: [actif, eteint, silencieux, aether_arrete, en_conge, retire] }
         en_conge_jusquau: { type: string, format: date, nullable: true }
         agents_branches: { type: array, items: { $ref: '#/components/schemas/Agent' } }
+        protection_suspendue: { type: boolean, description: Aether suspendu sur ce poste par la direction }
+        protection_suspendue_le: { type: string, format: date-time, nullable: true }
 
     IA:
       type: object
@@ -738,6 +823,7 @@ components:
         verdict: { $ref: '#/components/schemas/Statut' }
         etat: { enum: [autorisee, refusee, en_attente, expiree] }
         decision: { $ref: '#/components/schemas/Decision' }
+        archivee: { type: boolean, description: Action d'un utilisateur précédent du poste }
         cree_le: { type: string, format: date-time }
 
     Decision:
@@ -756,6 +842,17 @@ components:
         via: { enum: [telephone, console, delai, disjoncteur], nullable: true }
         decidee_le: { type: string, format: date-time, nullable: true }
         revisable_jusquau: { type: string, format: date-time, nullable: true }
+        cree_le: { type: string, format: date-time }
+        historique:
+          type: array
+          description: Résultats précédents quand on est revenu sur la décision
+          items:
+            type: object
+            properties:
+              resultat: { enum: [autorisee, refusee, expiree, annulee] }
+              par: { type: string, nullable: true }
+              via: { enum: [telephone, console, delai, disjoncteur], nullable: true }
+              decidee_le: { type: string, format: date-time, nullable: true }
 
     Demande:
       description: Ce que voit le salarié dans son panneau

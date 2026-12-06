@@ -1,11 +1,12 @@
 // aether-hook : hook PreToolUse de Claude Code.
 //
 // Claude Code l'appelle avant chaque action de l'agent, avec l'action en JSON sur l'entrée standard.
-// Le hook la soumet au serveur Aether et applique la décision.
+// Le hook la traduit au format du service Aether (POST /v1/actions, docs/api/openapi.yaml), avec le
+// jeton du poste, et applique la décision.
 //
 // Règle d'or : en cas de doute, on REFUSE. Claude Code laisse passer une action si un hook
 // plante ou dépasse son délai ; ce binaire répond donc « refusé » de lui-même dans tous les cas
-// d'échec (serveur injoignable, configuration absente, entrée illisible, délai atteint).
+// d'échec (service injoignable, poste non relié, entrée illisible, délai atteint).
 // La commande installée est « '<chemin>/aether-hook' || exit 2 » : si le binaire manque ou plante,
 // le shell renvoie le code 2, que Claude Code traite aussi comme un refus.
 
@@ -56,73 +57,77 @@ DispatchQueue.global().asyncAfter(deadline: .now() + deadlineSeconds) {
 }
 
 let input = FileHandle.standardInput.readDataToEndOfFile()
-guard var payload = (try? JSONSerialization.jsonObject(with: input)) as? [String: Any] else {
+guard let payload = (try? JSONSerialization.jsonObject(with: input)) as? [String: Any] else {
     deny("entrée illisible, action refusée par défaut.")
 }
 
-guard let config = AetherConfig.load(), let base = URL(string: config.serverURL) else {
-    deny("Aether n'est pas configuré sur ce poste (lancez le serveur Aether). Action refusée par défaut.")
+guard let config = AetherConfig.load(), config.relie, let base = config.base else {
+    deny("ce Mac n'est relié à aucune entreprise : ouvrez Aether dans la barre de menus et connectez-vous. Action refusée par défaut.")
 }
 
-payload["host"] = Host.current().localizedName ?? ProcessInfo.processInfo.hostName
-payload["user"] = NSUserName()
-// On ne transmet pas le chemin du transcript : il pointe vers le contenu des conversations.
-payload.removeValue(forKey: "transcript_path")
-
-guard let body = try? JSONSerialization.data(withJSONObject: payload) else {
+let action = ActionClaude.traduire(payload)
+guard let body = try? JSONSerialization.data(withJSONObject: action) else {
     deny("action impossible à transmettre, refusée par défaut.")
 }
 
-struct Answer: Decodable {
-    let id: String?
-    let status: String?
-    let reason: String?
-    let rule: String?
-    let ruleLabel: String?
-    let decidedBy: String?
+struct Reponse: Decodable {
+    let action_id: String?
+    let etat: String?
+    let raison: String?
+    let relancer_apres_accord: Bool?
 }
 
-func decode(_ data: Data) -> Answer? { try? JSONDecoder().decode(Answer.self, from: data) }
+func decode(_ data: Data) -> Reponse? { try? JSONDecoder().decode(Reponse.self, from: data) }
 
-func apply(_ answer: Answer) -> Never? {
-    switch answer.status {
-    case "allowed":
+func apply(_ r: Reponse) -> Never? {
+    switch r.etat {
+    case "autorisee":
         passThrough()
-    case "denied":
-        let by = answer.decidedBy.map { $0 == "Règle" ? "" : " (décision : \($0))" } ?? ""
-        deny((answer.reason ?? "action bloquée par une règle.") + by)
-    case "timeout":
-        deny("personne n'a validé à temps, action refusée par défaut.")
-    case "pending":
+    case "refusee":
+        deny(r.raison ?? "action bloquée par une règle de l'entreprise.")
+    case "en_attente":
         return nil
     default:
-        deny("réponse inattendue du serveur, action refusée par défaut.")
+        deny("réponse inattendue du service, action refusée par défaut.")
     }
+}
+
+func refusParCode(_ code: Int) -> Never {
+    if code == 401 {
+        deny("ce Mac n'est plus relié à l'entreprise (retiré dans la console ?) : reconnectez-vous dans le menu Aether. Action refusée par défaut.")
+    }
+    deny("le service a répondu \(code), action refusée par défaut.")
 }
 
 // 1. Soumettre l'action.
-switch HTTP.request("POST", base.appendingPathComponent("api/hook"), token: config.token, body: body, timeout: 10) {
+switch HTTP.request("POST", base.appendingPathComponent("v1/actions"), token: config.token, body: body, timeout: 10) {
 case .failure(let error):
-    deny("serveur injoignable (\(error.description)), action refusée par défaut.")
+    deny("service injoignable (\(error.description)), action refusée par défaut.")
 case .success(let (code, data)):
-    guard code == 200, let answer = decode(data), let id = answer.id else {
-        deny("le serveur a répondu \(code), action refusée par défaut.")
-    }
-    _ = apply(answer)
+    guard code == 200, let reponse = decode(data), let id = reponse.action_id else { refusParCode(code) }
+    _ = apply(reponse)
 
-    // 2. Action retenue : attendre la décision prise sur le téléphone.
-    FileHandle.standardError.write(Data("Aether : action retenue, validation demandée sur le téléphone…\n".utf8))
+    // 2. Action retenue : attendre la décision du dirigeant (téléphone ou console).
+    FileHandle.standardError.write(Data("Aether : action retenue, décision demandée…\n".utf8))
+    var relancer = reponse.relancer_apres_accord ?? false
     while Date().timeIntervalSince(started) < deadlineSeconds - 1 {
         let left = deadlineSeconds - 1 - Date().timeIntervalSince(started)
         let wait = max(1, min(20, Int(left)))
-        var comps = URLComponents(url: base.appendingPathComponent("api/actions/\(id)/wait"), resolvingAgainstBaseURL: false)!
+        var comps = URLComponents(url: base.appendingPathComponent("v1/actions/\(id)/attente"), resolvingAgainstBaseURL: false)!
         comps.queryItems = [URLQueryItem(name: "timeout", value: String(wait))]
         switch HTTP.request("GET", comps.url!, token: config.token, timeout: TimeInterval(wait) + 3) {
         case .failure:
             Thread.sleep(forTimeInterval: 1)
         case .success(let (code, data)):
-            if code == 200, let next = decode(data) { _ = apply(next) } else { Thread.sleep(forTimeInterval: 1) }
+            if code == 200, let next = decode(data) {
+                relancer = next.relancer_apres_accord ?? relancer
+                _ = apply(next)
+            } else {
+                Thread.sleep(forTimeInterval: 1)
+            }
         }
     }
-    deny("pas de décision à temps, action refusée par défaut.")
+    deny(relancer
+         ? "pas encore de décision : si elle est accordée, relancez la même demande."
+         : "pas de décision à temps, action refusée par défaut.")
 }

@@ -395,10 +395,12 @@ export function creerCircuit(deps: DepsCircuit) {
   /** GET /v1/decisions : en attente (pour cette personne) ou récentes. */
   async function decisionsPour(organisation_id: string, personne_id: string, etat: 'en_attente' | 'recentes' = 'en_attente'): Promise<Decision[]> {
     const toutes = await Promise.all((await m.decisionsDeLOrganisation(organisation_id)).map(aJour));
-    if (etat === 'recentes') return toutes.filter((d) => d.resultat).slice(0, 20);
     const p = (await m.personnes(organisation_id)).find((x) => x.id === personne_id);
     const dirigeant = p?.role === 'dirigeant' || p?.role === 'associe';
-    return toutes.filter((d) => !d.resultat && (dirigeant || d.demandee_a.includes(personne_id)));
+    // Seen by the leaders, or by whoever was asked: never by the other employees.
+    const visible = (d: Decision) => dirigeant || d.demandee_a.includes(personne_id);
+    if (etat === 'recentes') return toutes.filter((d) => d.resultat && visible(d)).slice(0, 20);
+    return toutes.filter((d) => !d.resultat && visible(d));
   }
 
   /** Le disjoncteur s'ouvre : toutes les demandes en cours sont refusées. */

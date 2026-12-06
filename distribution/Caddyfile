@@ -1,0 +1,49 @@
+# Une seule adresse (ex. https://aether.hyunsuke.fr → localhost:6000) :
+#   /v1/*, /health   le service (conteneur backend)
+#   /telephone/*     la page téléphone
+#   le reste         la console (inscription, connexion, /installer, /note…)
+{
+	admin off
+	auto_https off
+	servers {
+		# Le tunnel arrive par un réseau privé : on garde l'adresse du vrai client (Cloudflare la donne),
+		# que le service utilise pour limiter les essais de connexion.
+		trusted_proxies static private_ranges
+		client_ip_headers Cf-Connecting-IP X-Forwarded-For
+	}
+}
+
+:6000 {
+	encode gzip
+
+	@service path /v1/* /health
+	handle @service {
+		reverse_proxy backend:4900 {
+			header_up X-Forwarded-For {client_ip}
+			# Réponses longues (attente d'une décision) : rien à mettre en tampon.
+			flush_interval -1
+		}
+	}
+
+	redir /telephone /telephone/ 308
+	handle_path /telephone/* {
+		root * /srv/telephone
+		try_files {path} /index.html
+		file_server
+	}
+
+	handle {
+		root * /srv/console
+		try_files {path} /index.html
+		file_server
+	}
+
+	# Les fichiers à nom unique (assets) se gardent ; les pages et le service worker, jamais.
+	@pages not path /assets/* /telephone/assets/* /v1/*
+	header @pages Cache-Control "no-cache"
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+}

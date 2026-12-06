@@ -7,18 +7,18 @@ self.addEventListener('push', (event) => {
   const d = event.data ? event.data.json() : {};
   event.waitUntil(self.registration.showNotification(d.titre ?? 'Aether', {
     body: d.texte ?? 'Une action attend votre accord.',
-    icon: '/logo.svg',
-    badge: '/logo.svg',
+    icon: new URL('logo.svg', self.registration.scope).href,
+    badge: new URL('logo.svg', self.registration.scope).href,
     tag: d.tag ?? 'aether',          // une nouvelle alerte de la même décision remplace l'ancienne
     renotify: true,
-    data: { url: d.url ?? '/' },
+    data: { url: d.url ?? self.registration.scope },
     vibrate: [80, 60, 80],
   }));
 });
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const url = new URL(event.notification.data?.url ?? '/', self.location.origin).href;
+  const url = new URL(event.notification.data?.url ?? self.registration.scope, self.location.origin).href;
   event.waitUntil((async () => {
     // Page déjà ouverte : on la ramène au premier plan sur la bonne décision.
     for (const c of await self.clients.matchAll({ type: 'window', includeUncontrolled: true })) {

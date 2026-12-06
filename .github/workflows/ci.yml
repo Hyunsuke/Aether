@@ -11,7 +11,7 @@
 #   console      tests + build (tsc + vite)
 #   phone        tests de bout en bout contre le serveur factice + build
 #   mac          compilation Swift, essais sans écran, installation par install.sh, Aether.app en artefact
-#   distribution image Docker du serveur construite et démarrée ; signal si le backend de Patrick est prêt
+#   distribution images du service (backend, web) construites, lancées par compose, parcours complet
 name: CI
 
 on:
@@ -79,11 +79,13 @@ jobs:
               - 'mac/**'
               - 'scripts/build-mac.sh'
               - 'distribution/install.sh'
-              - 'server/**'
+              - 'mock/**'
             distribution:
               - *ci
-              - 'server/**'
               - 'backend/**'
+              - 'console/**'
+              - 'phone/**'
+              - 'ui/**'
               - 'distribution/**'
               - '.github/workflows/release.yml'
 
@@ -296,13 +298,15 @@ jobs:
           export AETHER_HOME="$RUNNER_TEMP/vide"
           build/Aether.app/Contents/MacOS/AetherBar --scan > scan.json
           node -e 'const s = JSON.parse(require("fs").readFileSync("scan.json", "utf8")); for (const k of ["host", "flows"]) if (!(k in s)) { console.error("champ manquant : " + k); process.exit(1); } console.log("inventaire OK")'
-      - name: Installation par install.sh, branchée sur un vrai serveur
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Installation par install.sh avec un code d'invitation
         run: |
-          # Un serveur Aether et un dossier personnel à part : l'installation complète, comme chez un salarié.
-          export AETHER_PORT=4790
-          AETHER_HOME="$RUNNER_TEMP/serveur" node server/index.mjs > "$RUNNER_TEMP/serveur.log" 2>&1 &
-          for _ in $(seq 1 50); do curl -fsS -o /dev/null http://127.0.0.1:4790/ 2>/dev/null && break; sleep 0.2; done
-          JETON="$(node -e 'console.log(require(process.argv[1]).token)' "$RUNNER_TEMP/serveur/config.json")"
+          # Le serveur factice (même contrat que le service) et un dossier personnel à part :
+          # l'installation complète, comme chez un salarié qui a reçu son lien d'invitation.
+          MOCK_PORT=4790 node mock/server.mjs > "$RUNNER_TEMP/serveur.log" 2>&1 &
+          for _ in $(seq 1 50); do curl -fsS -o /dev/null http://127.0.0.1:4790/health 2>/dev/null && break; sleep 0.2; done
           mkdir -p "$RUNNER_TEMP/archive" "$RUNNER_TEMP/salarie" "$RUNNER_TEMP/apps"
           ditto build/Aether.app "$RUNNER_TEMP/archive/Aether.app"
           cp "$HOME/.aether/bin/aether-hook" "$RUNNER_TEMP/archive/aether-hook"
@@ -310,8 +314,9 @@ jobs:
           # Swift prend le dossier personnel du compte, pas $HOME : AETHER_HOME dit au hook où est le dossier
           # du « salarié » de test. Sur un vrai Mac, les deux sont le même et rien n'est à préciser.
           export HOME="$RUNNER_TEMP/salarie" AETHER_HOME="$RUNNER_TEMP/salarie/.aether" AETHER_APPLICATIONS="$RUNNER_TEMP/apps"
-          bash distribution/install.sh --archive "$RUNNER_TEMP/Aether-mac.zip" --serveur http://127.0.0.1:4790 --jeton "$JETON" --sans-mise-a-jour --sans-demarrage
+          bash distribution/install.sh --archive "$RUNNER_TEMP/Aether-mac.zip" --serveur http://127.0.0.1:4790 --code MOREL-DEMO --sans-mise-a-jour --sans-demarrage
           grep -q aether-hook "$HOME/.claude/settings.json"
+          grep -q '"token" *: *"poste_' "$AETHER_HOME/config.json"
           # Une lecture de secrets est refusée par le serveur, une commande ordinaire passe.
           SECRETS="$(echo '{"tool_name":"Read","tool_input":{"file_path":"/x/.env"},"cwd":"/tmp","session_id":"ci"}' | "$HOME/.aether/bin/aether-hook")"
           echo "Lecture de .env : $SECRETS"
@@ -333,70 +338,50 @@ jobs:
           retention-days: 7
 
   distribution:
-    name: Distribution (image Docker du serveur)
+    name: Distribution (service complet en Docker)
     needs: changes
     if: needs.changes.outputs.distribution == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Le backend de Patrick a-t-il un serveur ?
-        run: |
-          etat="$(.github/ci/backend-pret.sh --raison)"
-          echo "Backend : $etat"
-          if [ "$etat" != "non" ]; then
-            echo "::warning title=Backend prêt à publier::${etat#oui : }. Ajoutez son image Docker (distribution/server.Dockerfile comme modèle, job docker de release.yml)."
-            echo "### Le backend a un serveur : à publier en image Docker" >> "$GITHUB_STEP_SUMMARY"
-          fi
       - uses: docker/setup-buildx-action@v4
-      - name: Construire l'image
+      - name: Image du service (backend)
         uses: docker/build-push-action@v7
         with:
-          context: server
-          file: distribution/server.Dockerfile
+          context: backend
+          file: distribution/backend.Dockerfile
           load: true
-          tags: aether-server:ci
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-      - name: Démarre, répond, garde son jeton
-        run: |
-          docker run -d --name aether -p 6000:6000 -v aether-donnees:/data aether-server:ci
-          for _ in $(seq 1 50); do [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:6000/)" = "302" ] && break; sleep 0.3; done
-          [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:6000/)" = "302" ]
-          JETON="$(docker exec aether node -e 'console.log(require("/data/config.json").token)')"
-          [ "$(curl -s -o /dev/null -w '%{http_code}' -H "x-aether-token: $JETON" http://127.0.0.1:6000/api/state)" = "200" ]
-          [ "$(curl -s -o /dev/null -w '%{http_code}' -H 'x-aether-token: mauvais' http://127.0.0.1:6000/api/state)" = "401" ]
-          # Une nouvelle version de l'image (watchtower) garde le même jeton : les Mac restent branchés.
-          docker rm -f aether
-          docker run -d --name aether -v aether-donnees:/data aether-server:ci
-          sleep 2
-          [ "$(docker exec aether node -e 'console.log(require("/data/config.json").token)')" = "$JETON" ]
-          docker exec aether id -un | grep -qx node
-          # Le healthcheck de l'image : c'est lui que regardent Docker, watchtower et le script du Mac mini.
-          for _ in $(seq 1 30); do [ "$(docker inspect --format '{{.State.Health.Status}}' aether)" = healthy ] && break; sleep 1; done
-          docker inspect --format '{{.State.Health.Status}}' aether | grep -qx healthy
-          docker rm -f aether
-      - name: Le script du Mac mini lance tout (serveur, watchtower)
+          tags: aether-backend:ci
+          cache-from: type=gha,scope=aether-backend
+          cache-to: type=gha,mode=max,scope=aether-backend
+      - name: Image du site (console, téléphone, relais)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: distribution/web.Dockerfile
+          load: true
+          tags: aether-web:ci
+          cache-from: type=gha,scope=aether-web
+          cache-to: type=gha,mode=max,scope=aether-web
+      - name: Le script du Mac mini lance tout, puis le parcours complet
         env:
-          AETHER_IMAGE: aether-server:ci
+          AETHER_IMAGE_BACKEND: aether-backend:ci
+          AETHER_IMAGE_WEB: aether-web:ci
           AETHER_DOSSIER: ${{ runner.temp }}/aether
           AETHER_URL_PUBLIQUE: http://localhost:6000
         run: |
           export AETHER_COMPOSE_URL="file://$PWD/distribution/compose.yml"
           distribution/mac-mini.sh | tee sortie.txt
-          # Plus de cloudflared : le tunnel tourne sur le Mac mini, hors de Docker.
-          if docker ps -a --format '{{.Names}}' | grep -q cloudflared; then echo "cloudflared ne devrait plus tourner"; exit 1; fi
-          grep -q "Serveur Aether en route" sortie.txt
+          grep -q "Aether en route" sortie.txt
           grep -q "watchtower installera" sortie.txt
           grep -q "répond depuis Internet" sortie.txt
-          grep -q -- "--jeton " sortie.txt
-          # Relancé, il remet tout d'aplomb sans rien casser, et --arreter arrête tout.
+          .github/ci/parcours-service.sh http://127.0.0.1:6000 "$AETHER_DOSSIER"
+          # Relancé, le script remet tout d'aplomb sans rien casser, et --arreter arrête tout.
           distribution/mac-mini.sh > /dev/null
           distribution/mac-mini.sh --arreter
-      - name: Journal du conteneur
+      - name: Journal des conteneurs
         if: failure()
-        run: |
-          docker logs aether || true
-          docker compose --project-directory "$RUNNER_TEMP/aether" logs || true
+        run: docker compose --project-directory "$RUNNER_TEMP/aether" logs || true
 
   ci-ok:
     name: CI OK
