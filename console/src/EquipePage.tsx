@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api } from './api.ts';
-import { hasEmail, withCreatedPerson } from './equipe-state.ts';
+import { CodeInstallation } from './Installation.tsx';
+import { hasEmail, messageAjout, withCreatedPerson } from './equipe-state.ts';
 import type { LienInstallation, Organisation, Personne, Poste } from './types.ts';
 import { posteStatus, readSignalsAwaited, reconcileSignalsAwaited } from './postes-state.ts';
 
@@ -116,7 +117,7 @@ export function EquipePage({ token, organisation, dirigeant }: { token: string; 
       } : current);
       if (role === 'salarie') { setName(''); setEmail(''); }
       else { setProviderName(''); setProviderEmail(''); }
-      setFeedback(`${enteredName} figure dans l'équipe. Vérifiez la remise de la note et du lien avant de considérer l'invitation envoyée.`);
+      setFeedback(messageAjout(enteredName, role, created.invitation_envoyee));
     } catch (cause) { addedEmails.current.delete(enteredEmail); setActionError(errorText(cause)); }
     finally { setBusy(false); }
   }
@@ -153,11 +154,11 @@ export function EquipePage({ token, organisation, dirigeant }: { token: string; 
         <button type="button" className={`team-mode${mode === 'accompagne' ? ' team-mode--active' : ''}`} aria-pressed={mode === 'accompagne'} onClick={() => setMode('accompagne')}><span>Accompagné</span><strong>On le fait ensemble</strong><small>Un appel de 15 minutes avec un conseiller.</small></button>
       </div>
 
-      {mode === 'prestataire' && <div className="ae-carte team-mode-detail"><h4 className="ae-titre">Inviter votre prestataire informatique</h4><p>Il peut installer Aether avec ses outils habituels et consulter les ordinateurs de votre entreprise depuis son espace.</p>
+      {mode === 'prestataire' && <div className="ae-carte team-mode-detail"><h4 className="ae-titre">Inviter votre prestataire informatique</h4><p>Il consulte les ordinateurs de votre entreprise depuis son espace. Pour installer Aether, il lance la commande ci-dessous sur chaque Mac (un seul code pour tous les postes, valable 7 jours).</p>
         {provider ? <p className="team-provider"><strong>{provider.nom}</strong><span>{provider.email}</span></p> : <form className="team-form" onSubmit={(event) => { void addPerson(event, 'prestataire'); }}><label>Nom du prestataire<input required value={providerName} onChange={(event) => setProviderName(event.target.value)} /></label><label>Email du prestataire<input type="email" required value={providerEmail} onChange={(event) => setProviderEmail(event.target.value)} /></label><button className="ae-bouton ae-bouton--principal" type="submit" disabled={busy}>{busy ? 'Ajout…' : 'Ajouter le prestataire'}</button></form>}
-        {provider && <div className="team-code"><button className="ae-bouton ae-bouton--principal" type="button" disabled={busy} onClick={() => { void prepareCode(); }}>{busy ? 'Préparation…' : "Préparer le code d'installation"}</button>{link && <div className="team-code__result"><span>Code à remettre au prestataire pour l'installation manuelle</span><strong>{link.code_installation}</strong><small>Valable jusqu'au {dateLabel(link.expire_le)}. La remise de ce code n'est pas confirmée par Aether.</small><button className="ae-bouton ae-bouton--contour" type="button" onClick={() => { void copy(link.code_installation, 'Code copié. Remettez-le à votre prestataire.'); }}>Copier le code</button></div>}</div>}
+        {provider && <div className="team-code"><button className="ae-bouton ae-bouton--principal" type="button" disabled={busy} onClick={() => { void prepareCode(); }}>{busy ? 'Préparation…' : "Préparer le code d'installation"}</button>{link && <CodeInstallation lien={link} pour={provider.nom} />}</div>}
       </div>}
-      {mode === 'personnes' && <div className="ae-carte team-mode-detail"><h4 className="ae-titre">Chaque personne installe sur son ordinateur</h4><ol className="team-steps"><li><strong>Ouvrir le lien reçu</strong><span>Le téléchargement démarre sur le Mac.</span></li><li><strong>Dire oui à l'ordinateur</strong><span>Le guide indique où autoriser Aether.</span></li><li><strong>C'est fini</strong><span>L'icône apparaît et l'ordinateur s'ajoute ici.</span></li></ol><p className="team-mode-note">L'envoi individuel du lien est présenté ici ; sa remise par Aether n'est pas encore confirmée dans cet environnement.</p></div>}
+      {mode === 'personnes' && <div className="ae-carte team-mode-detail"><h4 className="ae-titre">Chaque personne installe sur son ordinateur</h4><ol className="team-steps"><li><strong>Ajouter la personne</strong><span>Dans la page Ordinateurs : elle reçoit un e-mail d'invitation avec son lien.</span></li><li><strong>Elle ouvre le lien sur son Mac</strong><span>La page lui donne une commande à coller dans le Terminal.</span></li><li><strong>C'est fini</strong><span>L'icône Aether apparaît en haut de son écran et son Mac s'ajoute dans Ordinateurs.</span></li></ol><p className="team-mode-note">Vous pouvez aussi préparer un lien vous-même dans Ordinateurs → « Installer Aether sur un Mac », et l'envoyer comme vous voulez.</p></div>}
       {mode === 'accompagne' && <div className="ae-carte team-mode-detail"><h4 className="ae-titre">On installe ensemble, au téléphone, en 15 minutes</h4><p>Un conseiller guide le premier ordinateur, puis le reste de l'équipe. La prise de rendez-vous est présentée dans cette maquette ; aucun créneau n'est réservable ici.</p><div className="team-slots" aria-label="Exemples de créneaux"><span>Lundi 10 h</span><span>Lundi 14 h</span><span>Mardi 9 h 30</span><span>Mardi 17 h</span></div></div>}
     </section>
 

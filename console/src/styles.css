@@ -391,3 +391,15 @@ button { cursor: pointer; }
   .computers-card__action .ae-bouton { align-self: flex-start; }
 }
 @media (prefers-reduced-motion: reduce) { .waiting-panel__pulse { animation: none; } }
+
+/* Installer Aether sur un Mac (Installation.tsx) */
+.install-bloc { display: flex; flex-direction: column; gap: 10px; padding-top: 16px; border-top: 1px solid var(--ae-lilas-pale); }
+.install-bloc h4 { margin: 0; font-size: 17px; }
+.install-bloc > .ae-bouton { align-self: flex-start; }
+.install-etapes { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 12px; color: var(--ae-ardoise); line-height: 1.5; }
+.install-copiable { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.install-copiable code { display: block; width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 8px; background: var(--ae-nuit); color: #fff; font-size: 13px; word-break: break-all; user-select: all; }
+.install-code { background: var(--ae-lilas-pale); border: 0; border-radius: 12px; padding: 16px; }
+.home-installer { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-bottom: 20px; }
+.home-installer h2 { margin: 0 0 6px; font-size: 22px; }
+.home-installer p { margin: 0; color: var(--ae-ardoise); }

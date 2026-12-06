@@ -335,7 +335,7 @@ struct RelierView: View {
                         .buttonStyle(OutlineButtonStyle())
                         .disabled(model.enCours || code.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
-                Text("Le code est dans l’email d’invitation, ou dans la console : Équipe → Ajouter un ordinateur.")
+                Text("Le code est dans l’e-mail d’invitation, ou dans la console : Ordinateurs → « Installer Aether sur un Mac ».")
                     .font(.system(size: 11)).foregroundStyle(Palette.ardoise).fixedSize(horizontal: false, vertical: true)
             }
 
