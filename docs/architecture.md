@@ -1,6 +1,6 @@
 # Architecture et choix techniques
 
-Cadre : **démo non commerciale, sans compte Apple Developer, sans budget**. Chaque choix ci-dessous a une offre gratuite et se monte sans carte bancaire quand c'est possible.
+Cadre : **démo non commerciale, sans compte Apple Developer, sans budget**. Chaque choix ci-dessous est gratuit et se monte sans carte bancaire.
 
 ## Les briques
 
@@ -20,13 +20,16 @@ Cadre : **démo non commerciale, sans compte Apple Developer, sans budget**. Cha
 
 ## Hébergement
 
+Tout tourne sur le **Mac mini de l'équipe**, en Docker (`distribution/compose.yml`), derrière `https://aether.hyunsuke.fr`. Aucun compte d'hébergeur : ni Render ni Neon. Mode d'emploi : [distribution/README.md](../distribution/README.md).
+
 | Besoin | Choix | Pourquoi | Limite à connaître |
 |---|---|---|---|
-| Service en ligne en HTTPS | Render, offre gratuite (web service) | HTTPS automatique, déploiement depuis GitHub | S'endort après 15 minutes sans requête : premier appel lent (environ 50 s). **Réveiller le service avant chaque démo** |
-| Base de données | Neon, offre gratuite (PostgreSQL) | Persistante, sans carte | 0,5 Go, largement suffisant |
-| Console, page téléphone, site | Render, sites statiques gratuits | Même plateforme, HTTPS | — |
-| Emails | Brevo, offre gratuite | 300 emails par jour, expéditeur vérifié sans nom de domaine | Les emails peuvent arriver en indésirables : prévenir avant la démo |
-| Notifications sur le téléphone | Notifications web (VAPID), voir `docs/decisions/alertes-telephone.md` | Gratuit, sans application à publier | Sur iPhone : la page doit être ajoutée à l'écran d'accueil |
+| Service en ligne | Conteneur `backend` (`ghcr.io/hyunsuke/aether-backend`), publié à chaque release, mis à jour par watchtower | Migrations au démarrage, aucune étape manuelle | Le Mac mini doit rester **allumé et connecté** : sinon le service est injoignable et les hooks refusent toute action |
+| Console, page téléphone, site, relais vers le service | Conteneur `web` (Caddy, port 6000) : console sur `/`, téléphone sur `/telephone/`, site sur `/demo` et `/scan`, service sur `/v1/*` | Une seule adresse pour tout | — |
+| Adresse HTTPS | Tunnel Cloudflare vers le port 6000 | HTTPS sans ouvrir de port sur le réseau | Dépend du tunnel : s'il tombe, plus d'accès |
+| Base de données | PostgreSQL dans Docker, sur le Mac mini | Aucune dépendance externe, aucun quota | Les données restent sur ce Mac : prévoir ce qu'on perd si le disque lâche |
+| Emails | Brevo, offre gratuite (`BREVO_API_KEY`) | 300 emails par jour | Sans clé, rien ne part : les emails s'affichent dans le terminal. Ils peuvent arriver en indésirables |
+| Notifications sur le téléphone | Notifications web (VAPID), voir `docs/decisions/alertes-telephone.md` | Gratuit, sans application à publier | Les clés sont créées au premier démarrage (`/data/vapid.json`, volume) ; sur iPhone, la page doit être ajoutée à l'écran d'accueil |
 
 Le HTTPS règle aussi le problème rencontré pendant les tests du MVP : le téléphone n'atteignait pas le Mac sur certains Wi-Fi. Avec le service en ligne, le téléphone et le Mac parlent tous deux à une adresse publique.
 
