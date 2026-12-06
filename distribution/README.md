@@ -67,27 +67,19 @@ Les deux façons partagent `~/.aether/` (configuration et hook). Ce qu'il faut s
 
 ## Mettre le serveur en ligne sur un Mac mini (ex. aether.hyunsuke.fr)
 
-Le serveur tourne dans Docker sur le Mac mini, sur le **port 6000**. Le tunnel Cloudflare le rend joignable en HTTPS depuis Internet sans ouvrir de port sur la box, et watchtower installe chaque nouvelle version tout seul.
+Le serveur tourne dans Docker sur le Mac mini, sur le **port 6000**. Le tunnel du Mac mini envoie `https://aether.hyunsuke.fr` vers `http://localhost:6000` : il est déjà en place et le script n'y touche pas. watchtower installe chaque nouvelle version tout seul.
 
-Trois choses à faire à la main, une seule fois, puis une commande.
+Deux choses à faire à la main, une seule fois, puis une commande.
 
 ### 1. Installer Docker Desktop (une fois)
 
 Le télécharger sur docker.com, l'installer, l'ouvrir une fois et accepter les conditions. Gratuit pour un usage personnel, l'enseignement et les petites entreprises.
 
-### 2. Créer le tunnel Cloudflare (une fois)
-
-Le domaine `hyunsuke.fr` doit être géré par Cloudflare.
-
-1. Cloudflare → **Zero Trust** → **Networks** → **Tunnels** → **Create a tunnel** → type **Cloudflared** → nom `aether`.
-2. Copier le jeton du tunnel : la longue chaîne après `--token` dans la commande affichée. Ne pas lancer cette commande : le script s'en charge.
-3. Onglet **Public Hostname** → **Add a public hostname** : sous-domaine `aether`, domaine `hyunsuke.fr`, type `HTTP`, URL `aether:6000`.
-
-### 3. Ouverture de session automatique (une fois)
+### 2. Ouverture de session automatique (une fois)
 
 **Réglages Système** → **Utilisateurs et groupes** → **Ouvrir automatiquement la session en tant que** → votre compte. Sans cela, après un redémarrage ou une coupure de courant, Docker attend que quelqu'un ouvre la session. (Indisponible si FileVault est activé : le désactiver dans **Confidentialité et sécurité**, ou accepter d'ouvrir la session à la main après une coupure.)
 
-### 4. La commande
+### 3. La commande
 
 Dans le Terminal du Mac mini :
 
@@ -95,7 +87,7 @@ Dans le Terminal du Mac mini :
 curl -fsSL https://raw.githubusercontent.com/Hyunsuke/Aether/main/distribution/mac-mini.sh | bash
 ```
 
-Il demande le jeton du tunnel (le coller, puis Entrée), puis le mot de passe du Mac (pour empêcher la veille). Résultat attendu :
+Il demande le mot de passe du Mac (pour empêcher la veille). Résultat attendu :
 
 ```
 ✓ Docker répond (Docker version …)
@@ -103,23 +95,24 @@ Il demande le jeton du tunnel (le coller, puis Entrée), puis le mot de passe du
 ✓ Veille désactivée, redémarrage automatique après une coupure de courant
 ✓ La session s'ouvre toute seule au démarrage
 ✓ compose.yml à jour dans ~/aether
-✓ Jeton du tunnel enregistré dans ~/aether/.env (lisible par vous seul)
 ✓ Serveur Aether en route sur http://localhost:6000
-✓ Tunnel Cloudflare connecté
+✓ Le tunnel de ce Mac est un service : il repart tout seul au démarrage
 ✓ watchtower installera chaque nouvelle version dans les 5 minutes
 ✓ https://aether.hyunsuke.fr répond depuis Internet
 ```
 
 Suivis du jeton Aether, des adresses de la console et de la page téléphone, et de la commande d'installation à lancer sur chaque Mac de salarié.
 
+La ligne sur le tunnel n'apparaît que si c'est `cloudflared` qui tourne sur le Mac. S'il affiche « cloudflared tourne, mais pas comme service », le tunnel ne repartira pas après un redémarrage : l'installer en service (`sudo cloudflared service install`, ou `brew services start cloudflared` s'il vient de Homebrew).
+
 C'est tout. Ensuite, sans rien faire :
 
-- le Mac mini redémarre → la session s'ouvre → Docker Desktop démarre → les trois conteneurs repartent (`restart: unless-stopped`) ;
+- le Mac mini redémarre → la session s'ouvre → Docker Desktop démarre → le serveur et watchtower repartent (`restart: unless-stopped`) ;
 - une PR fusionnée sur `main` → nouvelle image → watchtower la prend dans les 5 minutes.
 
-Relancer la commande ne casse rien (elle remet tout d'aplomb, garde le jeton du tunnel et les données). Pour tout arrêter : ajouter `-s -- --arreter` après `bash`. Pour changer le jeton du tunnel : `-s -- --jeton-tunnel NOUVEAU_JETON`.
+Relancer la commande ne casse rien (elle remet tout d'aplomb et garde les données). Pour tout arrêter : ajouter `-s -- --arreter` après `bash`.
 
-Pour voir l'état à la main, dans `~/aether` : `docker compose ps` (les trois `Up`, `aether` `(healthy)`) et `docker compose logs`.
+Pour voir l'état à la main, dans `~/aether` : `docker compose ps` (les deux `Up`, `aether` `(healthy)`) et `docker compose logs`.
 
 ### Le port 6000 et les navigateurs
 
@@ -149,7 +142,7 @@ La console est à `https://aether.hyunsuke.fr/console?k=LE_JETON` et la page té
 
 L'app Mac et le hook lisent l'adresse du serveur dans `~/.aether/config.json` : `https://aether.hyunsuke.fr` y est écrit par `install.sh`, et tout passe par là. Vérifié dans la CI avec un vrai serveur.
 
-- **HTTPS obligatoire** sur Internet : le tunnel Cloudflare le fournit. Il sert aussi à la page téléphone (alertes push).
+- **HTTPS obligatoire** sur Internet : le tunnel le fournit. Il sert aussi à la page téléphone (alertes push).
 - **Pas de Cloudflare Access (page de connexion) devant le serveur** : le hook et l'app appellent `/api/…` sans navigateur et seraient bloqués. La protection, c'est le jeton.
 - **Si le serveur est en panne, le hook refuse toutes les actions des IA** sur tous les Mac (par prudence). Gardez la machine allumée ; watchtower redémarre le serveur après une mise à jour en quelques secondes.
 - **Un serveur = une entreprise** : tous les Mac partagent le même jeton. Le jeton se garde comme un mot de passe.
