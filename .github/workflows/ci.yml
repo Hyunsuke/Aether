@@ -342,6 +342,26 @@ jobs:
           [ -z "$LS" ]
           bash distribution/install.sh --desinstaller
           if grep -q aether-hook "$HOME/.claude/settings.json"; then echo "le hook est resté branché"; exit 1; fi
+      - name: Retiré de l'équipe depuis la console, Aether ne bloque plus ses IA
+        run: |
+          T="$RUNNER_TEMP/depart"
+          mkdir -p "$T/salarie" "$T/apps"
+          export HOME="$T/salarie" AETHER_HOME="$T/salarie/.aether" AETHER_APPLICATIONS="$T/apps" AETHER_REGLAGES_CLAUDE="$T/salarie/.claude/settings.json"
+          bash distribution/install.sh --archive "$RUNNER_TEMP/Aether-mac.zip" --serveur http://127.0.0.1:4790 --code MOREL-DEMO --sans-mise-a-jour --sans-demarrage
+          ENV='{"tool_name":"Read","tool_input":{"file_path":"/x/.env"},"cwd":"/tmp","session_id":"ci"}'
+          echo "$ENV" | "$HOME/.aether/bin/aether-hook" | grep -q '"permissionDecision":"deny"'
+          # La dirigeante (session de démo du serveur factice) donne ce Mac à Karim, puis retire Karim de l'équipe.
+          S='authorization: Bearer session-claire'  # gitleaks:allow (jeton fictif du serveur factice)
+          POSTE="$(curl -fsS -H "$S" 'http://127.0.0.1:4790/v1/postes?organisation_id=x' | python3 -c 'import json,sys; print(json.load(sys.stdin)[-1]["id"])')"
+          curl -fsS -o /dev/null -X PATCH -H "$S" -H 'content-type: application/json' -d '{"personne_id":"p-karim"}' "http://127.0.0.1:4790/v1/postes/$POSTE?organisation_id=x"
+          curl -fsS -o /dev/null -X POST -H "$S" 'http://127.0.0.1:4790/v1/personnes/p-karim/depart?organisation_id=x'
+          # Le hook laisse passer, même avant que l'app ne s'en aperçoive (le service répond 410)…
+          [ -z "$(echo "$ENV" | "$HOME/.aether/bin/aether-hook")" ]
+          # …puis l'app libère le Mac : plus de jeton, Claude Code débranché.
+          [ "$("$T/apps/Aether.app/Contents/MacOS/AetherBar" --verifier)" = libere ]
+          if grep -q aether-hook "$AETHER_REGLAGES_CLAUDE"; then echo "le hook est resté branché"; exit 1; fi
+          if grep -q '"token"' "$AETHER_HOME/config.json"; then echo "le jeton est resté"; exit 1; fi
+          [ -z "$(echo "$ENV" | "$HOME/.aether/bin/aether-hook")" ]
       - name: Journal du serveur
         if: failure()
         run: cat "$RUNNER_TEMP/serveur.log" || true

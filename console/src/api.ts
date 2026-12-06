@@ -146,6 +146,8 @@ export function createApi(baseUrl: string) {
       const response = await request<Personne & { invitation_envoyee?: boolean }>(baseUrl, `/v1/personnes?organisation_id=${encodeURIComponent(organisationId)}`, { method: 'POST', body: JSON.stringify(values) }, token);
       return { ...publicPerson(response), invitation_envoyee: response.invitation_envoyee === true };
     },
+    /** Retire la personne de l'équipe : plus de connexion, et ses Mac sont libérés (Aether ne contrôle plus leurs IA). */
+    retirerPersonne: (token: string, organisationId: string, personneId: string) => request<void>(baseUrl, `/v1/personnes/${encodeURIComponent(personneId)}/depart?organisation_id=${encodeURIComponent(organisationId)}`, { method: 'POST' }, token),
     postes: async (token: string, organisationId: string): Promise<Poste[]> => {
       const response = await request<Poste[]>(baseUrl, `/v1/postes?organisation_id=${encodeURIComponent(organisationId)}`, {}, token);
       return response.map(publicPoste);

@@ -212,8 +212,16 @@ if [ -n "$code" ]; then
   # Ni guillemet ni barre oblique inverse dans le JSON envoyé.
   # shellcheck disable=SC1003
   nom_poste="$(printf '%s' "$nom_poste" | tr -d '"\\' | cut -c1-200)"
+  # Empreinte de ce Mac (sha256 de « aether: » + IOPlatformUUID, même calcul que l'app) : le service
+  # garde une seule ligne par Mac, même après une réinstallation ou une reconnexion.
+  uuid_mac="$(ioreg -rd1 -c IOPlatformExpertDevice 2>/dev/null | awk -F'"' '/IOPlatformUUID/{print $4}' || true)"
+  champ_empreinte=""
+  if [ -n "$uuid_mac" ]; then
+    empreinte="$(printf 'aether:%s' "$uuid_mac" | shasum -a 256 | cut -d' ' -f1)"
+    case "$empreinte" in *[!0-9a-f]*|"") ;; *) champ_empreinte=",\"identifiant_materiel\":\"$empreinte\"" ;; esac
+  fi
   reponse="$(curl -sS -m 20 -w '\n%{http_code}' -X POST "$serveur/v1/postes/enrolement" -H 'content-type: application/json' \
-    -d "{\"code_installation\":\"$code\",\"nom\":\"$nom_poste\",\"systeme\":\"macOS $(sw_vers -productVersion)\",\"version_agent\":\"${version:-locale}\"}")" \
+    -d "{\"code_installation\":\"$code\",\"nom\":\"$nom_poste\",\"systeme\":\"macOS $(sw_vers -productVersion)\",\"version_agent\":\"${version:-locale}\"$champ_empreinte}")" \
     || echec "Le service $serveur ne répond pas. Réessayez dans un instant."
   statut="$(printf '%s' "$reponse" | tail -1)"
   corps="$(printf '%s' "$reponse" | sed '$d')"
