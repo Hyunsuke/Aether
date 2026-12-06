@@ -10,14 +10,38 @@ public enum Correction {
         public let aRelancer: [String]
     }
 
+    /// Agent de session qui refait le réglage à chaque ouverture de session : `launchctl setenv` seul est perdu
+    /// à la déconnexion ou au redémarrage, et Ollama se rouvrirait au réseau.
+    /// Réversible : supprimer ce fichier, puis `launchctl unsetenv OLLAMA_HOST`.
+    public static let agentOllama = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent("Library/LaunchAgents/fr.aether.ollama-local.plist")
+
+    static func plistOllama() -> Data {
+        let plist: [String: Any] = [
+            "Label": "fr.aether.ollama-local",
+            "ProgramArguments": ["/bin/launchctl", "setenv", "OLLAMA_HOST", "127.0.0.1"],
+            "RunAtLoad": true,
+        ]
+        return (try? PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)) ?? Data()
+    }
+
     /// Corrections connues, par clé d'IA. Les autres ne sont pas corrigeables sans risque : l'agent le dit.
-    public static func appliquer(iaCle: String, executer: (String, [String]) -> Int32 = lancer) -> Resultat {
+    public static func appliquer(iaCle: String, executer: (String, [String]) -> Int32 = lancer,
+                                 agent: URL = agentOllama) -> Resultat {
         switch iaCle {
         case "ollama":
-            // Ollama n'écoute que sur cet ordinateur au prochain démarrage. Réversible : launchctl unsetenv OLLAMA_HOST.
+            // Tout de suite pour cette session, et à chaque ouverture de session ensuite.
             let code = executer("/bin/launchctl", ["setenv", "OLLAMA_HOST", "127.0.0.1"])
             guard code == 0 else {
                 return Resultat(reussie: false, message: "Aether n'a pas pu limiter Ollama à cet ordinateur (code \(code)).", aRelancer: [])
+            }
+            do {
+                try FileManager.default.createDirectory(at: agent.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try plistOllama().write(to: agent, options: .atomic)
+            } catch {
+                return Resultat(reussie: false,
+                                message: "Ollama est limité à cet ordinateur jusqu'au prochain redémarrage seulement : Aether n'a pas pu enregistrer le réglage.",
+                                aRelancer: ["Ollama"])
             }
             return Resultat(reussie: true,
                             message: "Ollama est limité à cet ordinateur. Il faut le relancer pour que ce soit pris en compte.",

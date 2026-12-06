@@ -149,7 +149,7 @@ final class AppModel: ObservableObject {
         let code = Service.evenements([
             (type: "poste.signal", donnees: ["version_agent": Service.versionAgent, "systeme": Service.systeme,
                                             "agents_branches": r.hookInstalled ? ["claude-code"] : [String]()]),
-            (type: "poste.inventaire", donnees: ["ias": r.items.map(Service.iaInventaire)]),
+            (type: "poste.inventaire", donnees: ["ias": Service.inventaire(r.items)]),
         ], config: config)
         return code == 200
     }
@@ -209,9 +209,11 @@ final class AppModel: ObservableObject {
             resultat = "rien à faire sur le poste"
         case "arreter_programme", "retirer_ia":
             let cle = parametres["ia_cle"] as? String
-            if let f = result?.items.first(where: { $0.id == cle }) {
-                stop(f, confirmer: false)  // ordre du dirigeant : pas de boîte de dialogue sur le Mac du salarié
-                resultat = "\(f.name) arrêté"
+            // « claude-code » côté service = toutes les sessions Claude Code de ce Mac.
+            let cibles = result?.items.filter { $0.id == cle || (cle == "claude-code" && $0.id.hasPrefix("claude-code:")) } ?? []
+            if let f = cibles.first {
+                for c in cibles { stop(c, confirmer: false) }  // ordre du dirigeant : pas de boîte de dialogue sur le Mac du salarié
+                resultat = cibles.count > 1 ? "\(cibles.count) sessions de Claude Code arrêtées" : "\(f.name) arrêté"
                 if type == "retirer_ia" { resultat += " (à désinstaller à la main si besoin)" }
             } else {
                 etat = "echec"

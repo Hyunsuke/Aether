@@ -156,6 +156,29 @@ public enum Service {
 
     // MARK: Inventaire
 
+    /// Ce que le service reçoit : les sessions Claude Code (une ligne par dossier dans l'app) n'y font qu'une
+    /// seule IA « claude-code », sans chemin de dossier : le dirigeant n'a pas à voir l'arborescence du salarié,
+    /// et une session terminée ne laisse pas de ligne derrière elle.
+    public static func inventaire(_ items: [Finding]) -> [[String: Any]] {
+        let sessions = items.filter { $0.id.hasPrefix("claude-code:") }
+        var reste = items.filter { !$0.id.hasPrefix("claude-code:") }
+        if !sessions.isEmpty {
+            // La session la moins protégée donne le statut et l'explication de la ligne.
+            let rang = ["risk": 0, "pending": 1, "ok": 2]
+            var c = sessions.min { rang[$0.risk, default: 1] < rang[$1.risk, default: 1] }!
+            c.id = "claude-code"
+            c.name = "Claude Code"
+            c.indices = Array(Set(sessions.flatMap(\.indices))).sorted()
+            c.details = c.details.filter { !$0.hasPrefix("Dossier : ") }
+            if sessions.count > 1 { c.details.insert("\(sessions.count) sessions en cours", at: 0) }
+            c.why = c.why.replacingOccurrences(of: "Cette session", with: "Une session de Claude Code")
+                         .replacingOccurrences(of: "ce dossier", with: "son dossier")
+            reste.removeAll { $0.id == "claude-code" }
+            reste.append(c)
+        }
+        return reste.map(iaInventaire)
+    }
+
     /// Une IA de l'inventaire, au format du service (poste.inventaire).
     public static func iaInventaire(_ f: Finding) -> [String: Any] {
         [
@@ -168,6 +191,7 @@ public enum Service {
     }
 
     static func categorie(_ f: Finding) -> String {
+        if f.id.hasPrefix("claude-code:") { return "agent_ligne_de_commande" }
         switch f.id {
         case "claude-code", "codex", "gemini-cli", "aider": return "agent_ligne_de_commande"
         case "cursor", "windsurf", "antigravity", "copilot", "vscode-mcp": return "editeur_de_code"
