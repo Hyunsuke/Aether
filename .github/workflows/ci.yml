@@ -375,14 +375,16 @@ jobs:
           for _ in $(seq 1 30); do [ "$(docker inspect --format '{{.State.Health.Status}}' aether)" = healthy ] && break; sleep 1; done
           docker inspect --format '{{.State.Health.Status}}' aether | grep -qx healthy
           docker rm -f aether
-      - name: Le script du Mac mini lance tout (serveur, tunnel, watchtower)
+      - name: Le script du Mac mini lance tout (serveur, watchtower)
         env:
           AETHER_IMAGE: aether-server:ci
           AETHER_DOSSIER: ${{ runner.temp }}/aether
           AETHER_URL_PUBLIQUE: http://localhost:6000
         run: |
           export AETHER_COMPOSE_URL="file://$PWD/distribution/compose.yml"
-          distribution/mac-mini.sh --jeton-tunnel faux-jeton-de-ci | tee sortie.txt
+          distribution/mac-mini.sh | tee sortie.txt
+          # Plus de cloudflared : le tunnel tourne sur le Mac mini, hors de Docker.
+          if docker ps -a --format '{{.Names}}' | grep -q cloudflared; then echo "cloudflared ne devrait plus tourner"; exit 1; fi
           grep -q "Serveur Aether en route" sortie.txt
           grep -q "watchtower installera" sortie.txt
           grep -q "répond depuis Internet" sortie.txt
