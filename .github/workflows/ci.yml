@@ -371,9 +371,30 @@ jobs:
           sleep 2
           [ "$(docker exec aether node -e 'console.log(require("/data/config.json").token)')" = "$JETON" ]
           docker exec aether id -un | grep -qx node
+          # Le healthcheck de l'image : c'est lui que regardent Docker, watchtower et le script du Mac mini.
+          for _ in $(seq 1 30); do [ "$(docker inspect --format '{{.State.Health.Status}}' aether)" = healthy ] && break; sleep 1; done
+          docker inspect --format '{{.State.Health.Status}}' aether | grep -qx healthy
+          docker rm -f aether
+      - name: Le script du Mac mini lance tout (serveur, tunnel, watchtower)
+        env:
+          AETHER_IMAGE: aether-server:ci
+          AETHER_DOSSIER: ${{ runner.temp }}/aether
+          AETHER_URL_PUBLIQUE: http://localhost:6000
+        run: |
+          export AETHER_COMPOSE_URL="file://$PWD/distribution/compose.yml"
+          distribution/mac-mini.sh --jeton-tunnel faux-jeton-de-ci | tee sortie.txt
+          grep -q "Serveur Aether en route" sortie.txt
+          grep -q "watchtower installera" sortie.txt
+          grep -q "répond depuis Internet" sortie.txt
+          grep -q -- "--jeton " sortie.txt
+          # Relancé, il remet tout d'aplomb sans rien casser, et --arreter arrête tout.
+          distribution/mac-mini.sh > /dev/null
+          distribution/mac-mini.sh --arreter
       - name: Journal du conteneur
         if: failure()
-        run: docker logs aether || true
+        run: |
+          docker logs aether || true
+          docker compose --project-directory "$RUNNER_TEMP/aether" logs || true
 
   ci-ok:
     name: CI OK
