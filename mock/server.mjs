@@ -308,7 +308,7 @@ route('POST', '/v1/postes/liens-installation', 'session', async (req, res) => {
 });
 route('POST', '/v1/postes/enrolement', null, async (req, res, p, body) => {
   if (String(body.code_installation ?? '').toUpperCase() !== db.code_installation) return send(res, 404, { erreur: 'Code inconnu ou expiré' });
-  const poste = { id: id(), organisation_id: db.organisation.id, personne_id: null, nom: body.nom, systeme: body.systeme, version_agent: body.version_agent ?? '', jeton: 'poste-' + id(),
+  const poste = { id: id(), organisation_id: db.organisation.id, personne_id: null, nom: body.nom, systeme: body.systeme, version_agent: body.version_agent ?? '', jeton: 'poste_' + id(),
     dernier_signal_le: now(), en_conge_jusquau: null, retire: false, aether_arrete_le: null, agents_branches: [] };
   db.postes.push(poste);
   suivre(poste);
