@@ -9,6 +9,8 @@ final class AppModel: ObservableObject {
     @Published var serverReachable: Bool?
     @Published var breaker = false
     @Published var suspendu = false
+    /// Actions de ce Mac retenues par Aether (panneau salarié, #25).
+    @Published var demandes: [Demande] = []
     @Published var selectedID: String?
     @Published var tab: Tab = .ai
 
@@ -154,9 +156,21 @@ final class AppModel: ObservableObject {
 
     // MARK: Commandes de la console
 
+    func ajouterMot(_ mot: String, a demande: Demande) {
+        let cfg = config
+        Task.detached(priority: .utility) {
+            _ = Service.ajouterMot(mot, decision: demande.id, config: cfg)
+            let liste = Service.demandes(config: cfg)
+            await MainActor.run { if let liste { self.demandes = liste } }
+        }
+    }
+
     func pollCommands() {
         let cfg = config
         guard cfg.relie else { return }
+        Task.detached(priority: .utility) {
+            if let liste = Service.demandes(config: cfg) { await MainActor.run { if liste != self.demandes { self.demandes = liste } } }
+        }
         Task.detached(priority: .utility) {
             guard let c = Service.commandes(config: cfg) else {
                 await MainActor.run { self.serverReachable = false }
@@ -196,13 +210,20 @@ final class AppModel: ObservableObject {
         case "arreter_programme", "retirer_ia":
             let cle = parametres["ia_cle"] as? String
             if let f = result?.items.first(where: { $0.id == cle }) {
-                stop(f)
+                stop(f, confirmer: false)  // ordre du dirigeant : pas de boîte de dialogue sur le Mac du salarié
                 resultat = "\(f.name) arrêté"
                 if type == "retirer_ia" { resultat += " (à désinstaller à la main si besoin)" }
             } else {
                 etat = "echec"
                 resultat = "IA introuvable sur le poste"
             }
+        case "corriger":
+            let cle = parametres["ia_cle"] as? String ?? ""
+            let r = Correction.appliquer(iaCle: cle)
+            etat = r.reussie ? "appliquee" : "echec"
+            resultat = r.message
+            // Arrêter le programme corrigé : il repart avec le bon réglage quand l'utilisateur le rouvre.
+            if r.reussie, let f = result?.items.first(where: { $0.id == cle }) { stop(f, confirmer: false) }
         default:
             etat = "echec"
             resultat = "commande « \(type) » pas encore gérée par l’app Mac"
@@ -219,16 +240,19 @@ final class AppModel: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self.refresh() }
     }
 
-    func stop(_ f: Finding) {
-        // Toujours confirmer : arrêter un programme peut faire perdre un travail non enregistré.
-        let alert = NSAlert()
-        alert.messageText = "Arrêter « \(f.name) » ?"
-        alert.informativeText = "Le programme se ferme tout de suite. Le travail non enregistré peut être perdu. Les autres sessions et applications ne sont pas touchées."
-        alert.addButton(withTitle: "Arrêter")
-        alert.addButton(withTitle: "Annuler")
-        alert.buttons.first?.hasDestructiveAction = true
-        NSApp.activate(ignoringOtherApps: true)
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
+    /// `confirmer` : vrai pour un clic local (arrêter peut faire perdre un travail non enregistré),
+    /// faux pour un ordre du dirigeant venu de la console (rien ne doit bloquer en attendant un clic).
+    func stop(_ f: Finding, confirmer: Bool = true) {
+        if confirmer {
+            let alert = NSAlert()
+            alert.messageText = "Arrêter « \(f.name) » ?"
+            alert.informativeText = "Le programme se ferme tout de suite. Le travail non enregistré peut être perdu. Les autres sessions et applications ne sont pas touchées."
+            alert.addButton(withTitle: "Arrêter")
+            alert.addButton(withTitle: "Annuler")
+            alert.buttons.first?.hasDestructiveAction = true
+            NSApp.activate(ignoringOtherApps: true)
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+        }
         for pid in f.pids where pid != getpid() { kill(pid, SIGTERM) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self.refresh() }
     }

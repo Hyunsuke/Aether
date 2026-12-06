@@ -21,6 +21,7 @@ struct MenuView: View {
             } else if let f = model.selected {
                 DetailView(finding: f)
             } else {
+                if !model.demandes.isEmpty { DemandesView() }
                 tabs
                 Group {
                     switch model.tab {
