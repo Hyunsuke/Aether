@@ -47,6 +47,8 @@ repos:
       - id: check-added-large-files
         stages: [pre-commit]
         args: [--maxkb=1024]
+        # Démo publique servie par l’image web.
+        exclude: ^site/video/aether-parcours\.mp4$
       - id: check-case-conflict
         stages: [pre-commit]
       - id: check-executables-have-shebangs

@@ -87,6 +87,7 @@ jobs:
               - 'phone/**'
               - 'ui/**'
               - 'distribution/**'
+              - 'site/video/**'
               - '.github/workflows/release.yml'
 
   pre-commit:
