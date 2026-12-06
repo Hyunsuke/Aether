@@ -5,7 +5,7 @@ Issue #38. Génère le HTML de l'email et du PDF du rapport hebdomadaire (styles
 ```bash
 node reports/rapport.mjs --demo > reports/exemple.html     # rapport d'exemple
 node reports/rapport.mjs donnees.json > rapport.html        # avec vos chiffres
-node --test reports                                         # tests
+cd reports && node --test                                   # tests
 ```
 
 - **Email** : le service appelle `genererRapport(donnees)` puis `rapport(a, semaine, html)` de `backend/src/emails.ts`.
