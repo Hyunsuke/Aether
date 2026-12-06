@@ -53,6 +53,11 @@ test('VAPID keys: from the environment, else created once in AETHER_DONNEES and 
   const { join } = await import('node:path');
   assert.equal(clesVapid({}), null);
   assert.equal(clesVapid({ VAPID_PUBLIQUE: 'p', VAPID_PRIVEE: 'k' })?.publique, 'p');
+  // Sujet : VAPID_SUJET, sinon l'adresse publique (https), jamais vide (Apple refuse un sujet mal formé).
+  const cles = { VAPID_PUBLIQUE: 'p', VAPID_PRIVEE: 'k' };
+  assert.equal(clesVapid({ ...cles, VAPID_SUJET: ' mailto:aether@hyunsuke.fr ' })?.sujet, 'mailto:aether@hyunsuke.fr');
+  assert.equal(clesVapid({ ...cles, VAPID_SUJET: '', CONSOLE_URL: 'https://aether.hyunsuke.fr/' })?.sujet, 'https://aether.hyunsuke.fr');
+  assert.equal(clesVapid({ ...cles, CONSOLE_URL: 'http://localhost:5173' })?.sujet, 'mailto:contact@aether.example');
   const dossier = mkdtempSync(join(tmpdir(), 'aether-vapid-'));
   const a = clesVapid({ AETHER_DONNEES: dossier })!;
   const b = clesVapid({ AETHER_DONNEES: dossier })!;

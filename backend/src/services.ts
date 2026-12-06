@@ -15,12 +15,26 @@ export const PHONE_URL = process.env.PHONE_URL ?? 'http://localhost:5174';
 const { NTFY_SUJET, NTFY_BASE } = process.env;
 
 /**
+ * Qui envoie les notifications (« sub » du jeton VAPID) : VAPID_SUJET (mailto: ou https:), sinon l'adresse
+ * publique du service. Apple refuse un sujet mal formé (403 BadJwtToken) ; un domaine réservé comme
+ * aether.example n'est qu'un dernier recours, en développement.
+ */
+export function sujetVapid(env: NodeJS.ProcessEnv = process.env): string {
+  if (env.VAPID_SUJET?.trim()) return env.VAPID_SUJET.trim();
+  try {
+    const url = new URL(env.CONSOLE_URL ?? '');
+    if (url.protocol === 'https:') return url.origin;
+  } catch { /* pas d'adresse publique */ }
+  return 'mailto:contact@aether.example';
+}
+
+/**
  * Clés des notifications push : VAPID_PUBLIQUE et VAPID_PRIVEE, sinon celles de AETHER_DONNEES/vapid.json,
  * créées au premier démarrage (Docker : rien à générer à la main). Sans l'un ni l'autre : pas de push.
  * Elles ne doivent pas changer : les téléphones abonnés ne recevraient plus rien.
  */
 export function clesVapid(env: NodeJS.ProcessEnv = process.env): ClesVapid | null {
-  const sujet = env.VAPID_SUJET ?? 'mailto:contact@aether.example';
+  const sujet = sujetVapid(env);
   if (env.VAPID_PUBLIQUE && env.VAPID_PRIVEE) return { publique: env.VAPID_PUBLIQUE, privee: env.VAPID_PRIVEE, sujet };
   if (!env.AETHER_DONNEES) return null;
   const fichier = join(env.AETHER_DONNEES, 'vapid.json');
