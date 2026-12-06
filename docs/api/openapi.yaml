@@ -12,8 +12,8 @@ info:
 servers:
   - url: http://localhost:4800
     description: Serveur factice
-  - url: https://aether-demo.onrender.com
-    description: Service de démo (adresse définitive fixée par l'issue #10)
+  - url: https://aether.hyunsuke.fr
+    description: Service de démo (Mac mini)
 
 tags:
   - name: Comptes

@@ -20,7 +20,6 @@
     "pg": "^8.23.1"
   },
   "devDependencies": {
-    "@neon/config": "^1.14.17",
     "@types/node": "^22.19.0",
     "@types/pg": "^8.23.1",
     "typescript": "^7.0.2"

@@ -12,7 +12,7 @@ test('TLS everywhere except this machine or an explicit sslmode=disable', () => 
   assert.equal(avecTls('postgres://a:b@localhost:5480/aether'), false);
   assert.equal(avecTls('postgres://a:b@127.0.0.1/aether'), false);
   assert.equal(avecTls('postgres://a:b@db:5432/aether?sslmode=disable'), false);
-  assert.equal(avecTls('postgres://a:b@ep-x.eu-central-1.aws.neon.tech/aether?sslmode=require'), true);
+  assert.equal(avecTls('postgres://a:b@db.example.com/aether?sslmode=require'), true);
   // "localhost" elsewhere in the URL no longer turns TLS off.
   assert.equal(avecTls('postgres://localhost:pw@evil.example/aether'), true);
   assert.equal(avecTls('postgres://a:b@db.example/localhost'), true);
