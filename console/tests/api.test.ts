@@ -51,9 +51,10 @@ test('historique : filtres, auteur et retour sur décision suivent le service sa
   };
   await reset();
   try {
+  // La démo contient déjà une semaine d'historique : on suit les actions créées ici par leur id.
   const initial = await api.actions(token, org, 'tout', false);
-  assert.deepEqual(initial.actions, []);
-  assert.equal(initial.suivant, null);
+  assert.ok(Array.isArray(initial.actions));
+  const par = (liste: { id: string }[], id: string) => liste.find((item) => item.id === id);
 
   const creation = await fetch(`${baseUrl}/v1/actions`, {
     method: 'POST',
@@ -64,36 +65,35 @@ test('historique : filtres, auteur et retour sur décision suivent le service sa
   const created = await creation.json() as { action_id: string; decision_id: string; etat: string };
   assert.equal(created.etat, 'en_attente');
 
-  const retenues = await api.actions(token, org, 'retenues', false);
-  assert.equal(retenues.actions.length, 1);
-  assert.equal(retenues.actions[0].id, created.action_id);
-  assert.equal(retenues.actions[0].decision?.id, created.decision_id);
-  assert.equal('dossier' in retenues.actions[0], false, 'les champs internes du mock sont écartés');
-  assert.equal('outil' in retenues.actions[0], false);
-  assert.equal('details' in retenues.actions[0], false, 'aucune chaîne technique n’entre dans l’état du dirigeant');
-  const publicJson = JSON.stringify(retenues.actions[0]);
+  const retenue = par((await api.actions(token, org, 'retenues', false)).actions, created.action_id) as Awaited<ReturnType<typeof api.actions>>['actions'][number];
+  assert.ok(retenue);
+  assert.equal(retenue.decision?.id, created.decision_id);
+  assert.equal('dossier' in retenue, false, 'les champs internes du mock sont écartés');
+  assert.equal('outil' in retenue, false);
+  assert.equal('details' in retenue, false, 'aucune chaîne technique n’entre dans l’état du dirigeant');
+  const publicJson = JSON.stringify(retenue);
   assert.ok(!publicJson.includes('curl') && !publicJson.includes('Clients.zip') && !publicJson.includes('verif-portail.example'));
   const providerActions = await api.actions('session-bertin', org, 'retenues', true);
-  assert.match(providerActions.actions[0].details?.resume ?? '', /curl/);
-  assert.equal((await api.actions(token, org, 'bloquees', false)).actions.length, 0);
+  assert.match(providerActions.actions.find((item) => item.id === created.action_id)?.details?.resume ?? '', /curl/);
+  assert.equal(par((await api.actions(token, org, 'bloquees', false)).actions, created.action_id), undefined);
 
   const decisionResponse = await fetch(`${baseUrl}/v1/decisions/${encodeURIComponent(created.decision_id)}`, {
     method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
     body: JSON.stringify({ resultat: 'refusee', via: 'console' }),
   });
   assert.equal(decisionResponse.status, 200);
-  const bloquees = await api.actions(token, org, 'bloquees', false);
-  assert.equal(bloquees.actions[0].etat, 'refusee');
-  assert.equal(bloquees.actions[0].decision?.par, 'p-claire');
-  assert.ok(bloquees.actions[0].decision?.revisable_jusquau);
+  const bloquee = (await api.actions(token, org, 'bloquees', false)).actions.find((item) => item.id === created.action_id);
+  assert.equal(bloquee?.etat, 'refusee');
+  assert.equal(bloquee?.decision?.par, 'p-claire');
+  assert.ok(bloquee?.decision?.revisable_jusquau);
 
   const revue = await api.revenirDecision(token, created.decision_id, 'autorisee');
   assert.equal(revue.resultat, 'autorisee');
   assert.equal(revue.par, 'p-claire');
-  const apres = await api.actions(token, org, 'bloquees', false);
-  assert.equal(apres.actions[0].etat, 'refusee', 'la décision révisée ne rejoue pas l’action déjà refusée');
-  assert.equal(apres.actions[0].decision?.resultat, 'autorisee');
-  assert.equal((await api.actions(token, org, 'autorisees', false)).actions.length, 0, 'le filtre suit le résultat de l’action passée');
+  const apres = (await api.actions(token, org, 'bloquees', false)).actions.find((item) => item.id === created.action_id);
+  assert.equal(apres?.etat, 'refusee', 'la décision révisée ne rejoue pas l’action déjà refusée');
+  assert.equal(apres?.decision?.resultat, 'autorisee');
+  assert.equal(par((await api.actions(token, org, 'autorisees', false)).actions, created.action_id), undefined, 'le filtre suit le résultat de l’action passée');
 
   const mcp = await fetch(`${baseUrl}/v1/actions`, {
     method: 'POST', headers: { authorization: 'Bearer poste-julie', 'content-type': 'application/json' },
@@ -104,17 +104,18 @@ test('historique : filtres, auteur et retour sur décision suivent le service sa
   assert.ok(mcpPublic);
   assert.ok(!JSON.stringify(mcpPublic).includes('mcp__gmail__send_email'), 'la question brute reste absente pour le dirigeant');
   const mcpProvider = (await api.actions('session-bertin', org, 'retenues', true)).actions.find((item) => item.agent === 'codex');
-  assert.match(mcpProvider?.details?.question ?? '', /mcp__gmail__send_email/);
+  // La question est désormais une phrase lisible (règles de Henri) : elle nomme le service, pas l'outil brut.
+  assert.match(mcpProvider?.details?.question ?? '', /gmail/);
 
   const automatique = await fetch(`${baseUrl}/v1/actions`, {
     method: 'POST', headers: { authorization: 'Bearer poste-julie', 'content-type': 'application/json' },
     body: JSON.stringify({ agent: 'claude-code', dossier: '/Users/julie/AetherDemo', outil: 'Bash', type: 'commande', commande: 'cat .env', envoye_le: new Date().toISOString() }),
   });
   assert.equal(automatique.status, 200);
-  const autoResponse = await automatique.json() as { etat: string; decision_id: string | null };
+  const autoResponse = await automatique.json() as { action_id: string; etat: string; decision_id: string | null };
   assert.equal(autoResponse.etat, 'refusee');
   assert.equal(autoResponse.decision_id, null);
-  const autoRow = (await api.actions(token, org, 'bloquees', false)).actions.find((item) => item.decision === null);
+  const autoRow = (await api.actions(token, org, 'bloquees', false)).actions.find((item) => item.id === autoResponse.action_id);
   assert.equal(autoRow?.etat, 'refusee');
   assert.equal(autoRow?.libelle_regle, 'Accès à des fichiers sensibles');
 
