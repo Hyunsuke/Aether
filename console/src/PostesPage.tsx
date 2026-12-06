@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api } from './api.ts';
-import { hasEmail, withCreatedPerson } from './equipe-state.ts';
+import { hasEmail, messageAjout, withCreatedPerson } from './equipe-state.ts';
+import { CodeInstallation, InstallerMonMac } from './Installation.tsx';
 import { depuis, posteStatus, readSignalsAwaited, vueParc, reconcileSignalsAwaited, saveSignalsAwaited, validVacationDate, withoutAwaitedSignal, type SignalsAwaited } from './postes-state.ts';
 import type { LienInstallation, Organisation, Personne, Poste } from './types.ts';
 
@@ -22,7 +23,7 @@ function todayLocal(): string {
   return new Date(now.getTime() - offset).toISOString().slice(0, 10);
 }
 
-export function PostesPage({ token, organisation, onPersonAdded }: { token: string; organisation: Organisation; onPersonAdded?: () => void }) {
+export function PostesPage({ token, organisation, emailCompte, onPersonAdded }: { token: string; organisation: Organisation; emailCompte?: string; onPersonAdded?: () => void }) {
   const [data, setData] = useState<Data | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -40,6 +41,7 @@ export function PostesPage({ token, organisation, onPersonAdded }: { token: stri
   const [vacationChoice, setVacationChoice] = useState<Record<string, string>>({});
   const [link, setLink] = useState<LienInstallation | null>(null);
   const [linkTarget, setLinkTarget] = useState('');
+  const [linkEmailSent, setLinkEmailSent] = useState(false);
   const [retireTarget, setRetireTarget] = useState<Poste | null>(null);
   const [retireError, setRetireError] = useState('');
   const [awaitingSignals, setAwaitingSignals] = useState<SignalsAwaited>(() => readSignalsAwaited(localStorage, organisation.id));
@@ -101,7 +103,9 @@ export function PostesPage({ token, organisation, onPersonAdded }: { token: stri
       setName('');
       setEmail('');
       setShowAdd(false);
-      setFeedback(`${created.nom} a été ajouté à l'équipe. Aucun lien n'a été envoyé par cet écran.`);
+      // Proposer tout de suite l'installation sur son Mac : lien, commande Terminal ou app à télécharger.
+      await prepareLink(created.nom, created.invitation_envoyee);
+      setFeedback(messageAjout(created.nom, created.role, created.invitation_envoyee));
     } catch (cause) { addedEmails.current.delete(enteredEmail); setActionError(errorText(cause)); }
     finally { setBusyPerson(false); }
   }
@@ -192,7 +196,7 @@ export function PostesPage({ token, organisation, onPersonAdded }: { token: stri
     finally { busyPosteRef.current = null; setBusyPoste(null); }
   }
 
-  async function prepareLink(personName = '') {
+  async function prepareLink(personName = '', emailSent = false) {
     setBusyLink(true);
     setActionError('');
     setFeedback('');
@@ -202,16 +206,11 @@ export function PostesPage({ token, organisation, onPersonAdded }: { token: stri
       const prepared = await api.lienInstallation(token, organisation.id);
       setLink(prepared);
       setLinkTarget(personName);
-      setFeedback("Le lien d'installation de l'entreprise est préparé. Aucun envoi à une personne n'a été confirmé.");
+      setLinkEmailSent(emailSent);
+      if (!emailSent) setFeedback("Lien d'invitation prêt : voir « Installer Aether sur un Mac ».");
+      window.setTimeout(() => document.getElementById('installer-un-mac')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0);
     } catch (cause) { setActionError(errorText(cause)); }
     finally { setBusyLink(false); }
-  }
-
-  async function copy(value: string, expiresAt: string) {
-    setActionError('');
-    if (!Number.isFinite(Date.parse(expiresAt)) || Date.parse(expiresAt) <= Date.now()) { setActionError('Ce lien ou ce code a expiré. Préparez-en un nouveau.'); return; }
-    try { await navigator.clipboard.writeText(value); setFeedback('Copié. Remettez ce code ou ce lien vous-même.'); }
-    catch { setActionError('La copie a échoué. Sélectionnez le texte et copiez-le manuellement.'); }
   }
 
   if (loading && !data) return <p className="settings-loading" role="status">Chargement des ordinateurs…</p>;
@@ -221,6 +220,16 @@ export function PostesPage({ token, organisation, onPersonAdded }: { token: stri
   const stopped = data.postes.filter((poste) => poste.etat === 'aether_arrete');
   const assignable = data.people.filter((person) => person.role !== 'prestataire');
   const parc = vueParc(data.people, data.postes);
+  const installer = <section id="installer-un-mac" className="ae-carte computers-link" aria-labelledby="link-title">
+    <h3 id="link-title" className="ae-titre">Installer Aether sur un Mac</h3>
+    <InstallerMonMac email={emailCompte} />
+    <div className="install-bloc">
+      <h4>Sur le Mac de quelqu'un d'autre</h4>
+      <p>Un salarié, un associé, ou votre prestataire pour tous les postes : préparez un lien d'invitation. Le Mac rejoint directement votre entreprise, sans compte ni mot de passe.</p>
+      <button className="ae-bouton ae-bouton--principal" type="button" disabled={busyLink} onClick={() => { void prepareLink(); }}>{busyLink ? 'Préparation…' : 'Préparer un lien'}</button>
+    </div>
+    {link && <CodeInstallation lien={link} pour={linkTarget || undefined} emailEnvoye={linkEmailSent} />}
+  </section>;
 
   return <div className="computers-page">
     <header className="computers-intro"><div><h2 className="ae-titre">{attention.length ? `${attention.length} ordinateur${attention.length > 1 ? 's demandent' : ' demande'} votre attention` : data.postes.some((poste) => poste.etat !== 'retire') ? 'Aucun ordinateur ne demande votre attention' : 'Aucun ordinateur suivi'}</h2><p>{data.postes.filter((poste) => poste.etat !== 'retire').length} ordinateurs suivis dans le service. Un nouveau signal confirme le retour après un congé.</p></div><button className="ae-bouton ae-bouton--principal" type="button" onClick={() => setShowAdd((value) => !value)}>{showAdd ? 'Fermer' : 'Ajouter une personne'}</button></header>
@@ -229,7 +238,9 @@ export function PostesPage({ token, organisation, onPersonAdded }: { token: stri
     {loadError && <p className="form-message form-message--error" role="alert">L’actualisation a échoué : {loadError} Les états affichés peuvent être périmés.</p>}
     {loading && <p role="status" className="ae-discret">Actualisation…</p>}
 
-    {showAdd && <section className="ae-carte computers-add" aria-labelledby="add-person-title"><h3 id="add-person-title" className="ae-titre">Ajouter une personne</h3><p>Cette action crée sa fiche. Aucun email ni lien n'est envoyé automatiquement dans cette démo.</p><form className="team-form" onSubmit={(event) => { void addPerson(event); }}><label>Nom<input required autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} /></label><label>Adresse e-mail<input type="email" required autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} /></label><label>Rôle<select value={role} onChange={(event) => setRole(event.target.value as 'salarie' | 'associe')}><option value="salarie">Salarié</option><option value="associe">Associé</option></select></label><button className="ae-bouton ae-bouton--principal" type="submit" disabled={busyPerson}>{busyPerson ? 'Ajout…' : 'Ajouter'}</button></form></section>}
+    {showAdd && <section className="ae-carte computers-add" aria-labelledby="add-person-title"><h3 id="add-person-title" className="ae-titre">Ajouter une personne</h3><p>Un salarié reçoit aussitôt un e-mail d'invitation avec son lien d'installation et la note d'information.</p><form className="team-form" onSubmit={(event) => { void addPerson(event); }}><label>Nom<input required autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} /></label><label>Adresse e-mail<input type="email" required autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} /></label><label>Rôle<select value={role} onChange={(event) => setRole(event.target.value as 'salarie' | 'associe')}><option value="salarie">Salarié</option><option value="associe">Associé</option></select></label><button className="ae-bouton ae-bouton--principal" type="submit" disabled={busyPerson}>{busyPerson ? 'Ajout…' : 'Ajouter'}</button></form></section>}
+
+    {parc.relies === 0 && installer}
 
     <section className="ae-carte computers-overview" aria-labelledby="overview-title">
       <div className="computers-list__heading"><h3 id="overview-title" className="ae-titre">Vue d'ensemble</h3><span className="ae-discret">Mise à jour chaque minute</span></div>
@@ -258,12 +269,12 @@ export function PostesPage({ token, organisation, onPersonAdded }: { token: stri
       const status = posteStatus(poste, awaitingSignals[poste.id]);
       const disabled = busyPoste !== null || loading || poste.etat === 'retire';
       const retirerLabel = poste.systeme.toLowerCase().includes('mac') ? 'Retirer ce Mac' : 'Retirer cet ordinateur';
-      return <article className="computers-card" key={poste.id}><div className="computers-card__top"><div><h4>{poste.nom}</h4><p>{poste.personne?.nom ?? 'Utilisateur non attribué'} · {poste.systeme}</p></div><span className={`ae-statut ${status.className}`}>{status.label}</span></div><p className="computers-card__status">{status.detail}</p><p className="computers-card__signal">Dernières nouvelles : {dateLabel(poste.dernier_signal_le)}</p>{poste.etat === 'aether_arrete' && <p className="computers-card__warning">Aether est désactivé sur cet ordinateur. L'alerte au dirigeant n'est pas confirmée dans cette démo.</p>}
+      return <article className="computers-card" key={poste.id}><div className="computers-card__top"><div><h4>{poste.nom}</h4><p>{poste.personne?.nom ?? 'Utilisateur non attribué'} · {poste.systeme}</p></div><span className={`ae-statut ${status.className}`}>{status.label}</span></div><p className="computers-card__status">{status.detail}</p><p className="computers-card__signal">Dernières nouvelles : {dateLabel(poste.dernier_signal_le)}</p>{poste.etat === 'aether_arrete' && <p className="computers-card__warning">Aether a été quitté ou désinstallé sur cet ordinateur : vous avez été prévenu. Demandez à la personne de le relancer.</p>}
         {poste.etat !== 'retire' && <div className="computers-card__actions"><div className="computers-card__action"><label>Utilisateur<select value={userChoice[poste.id] ?? poste.personne?.id ?? ''} disabled={disabled} onChange={(event) => setUserChoice((current) => ({ ...current, [poste.id]: event.target.value }))}><option value="">Choisir une personne</option>{assignable.map((person) => <option value={person.id} key={person.id}>{person.nom}</option>)}</select></label><button className="ae-bouton ae-bouton--contour" type="button" disabled={disabled || !userChoice[poste.id] || userChoice[poste.id] === poste.personne?.id} onClick={() => { void changeUser(poste); }}>Changer d'utilisateur</button></div><div className="computers-card__action">{poste.etat === 'en_conge' ? <button className="ae-bouton ae-bouton--contour" type="button" disabled={disabled} onClick={() => { void finishVacation(poste); }}>Fin du congé</button> : <><label>En congé jusqu'au<input type="date" min={todayLocal()} value={vacationChoice[poste.id] ?? ''} disabled={disabled} onChange={(event) => setVacationChoice((current) => ({ ...current, [poste.id]: event.target.value }))} /></label><button className="ae-bouton ae-bouton--contour" type="button" disabled={disabled || !vacationChoice[poste.id]} onClick={() => { void startVacation(poste); }}>Enregistrer le congé</button></>}</div><div className="computers-card__footer"><button className="ae-bouton ae-bouton--discret" type="button" disabled={disabled} aria-pressed={!!poste.protection_suspendue} title={poste.protection_suspendue ? 'Les actions des assistants d’IA sont de nouveau vérifiées.' : 'Les actions des assistants d’IA passent sans vérification, jusqu’à ce que vous réactiviez Aether.'} onClick={() => { void toggleProtection(poste); }}>{poste.protection_suspendue ? 'Réactiver Aether' : 'Suspendre Aether'}</button><button className="ae-bouton ae-bouton--discret" type="button" disabled={busyLink || disabled} onClick={() => { void prepareLink(poste.personne?.nom ?? ''); }}>Préparer un lien</button><button className="ae-bouton ae-bouton--discret" type="button" disabled={disabled} onClick={() => { setRetireTarget(poste); setRetireError(''); retireRef.current?.showModal(); }}>{retirerLabel}</button></div></div>}
       </article>;
     })}</div> : <p>Aucun ordinateur n'est encore installé.</p>}</section>
 
-    <section className="ae-carte computers-link" aria-labelledby="link-title"><h3 id="link-title" className="ae-titre">Lien d'installation à remettre</h3><p>Le service prépare un lien pour l'entreprise, sans l'envoyer individuellement. Vous pouvez aussi remettre le code au prestataire pour une installation manuelle.</p><button className="ae-bouton ae-bouton--principal" type="button" disabled={busyLink} onClick={() => { void prepareLink(); }}>{busyLink ? 'Préparation…' : 'Préparer un lien'}</button>{link && <div className="computers-link__result"><p>{linkTarget ? `Demande préparée depuis la fiche de ${linkTarget}. ` : ''}Ce lien est partagé par l'entreprise ; sa remise n'est pas confirmée.</p><p>Expiration annoncée : {dateLabel(link.expire_le)}.</p><label>Code d'installation<input readOnly value={link.code_installation} onFocus={(event) => event.target.select()} /></label><button className="ae-bouton ae-bouton--contour" type="button" onClick={() => { void copy(link.code_installation, link.expire_le); }}>Copier le code</button><label>Lien fourni par le service<input readOnly value={link.url} onFocus={(event) => event.target.select()} /></label><button className="ae-bouton ae-bouton--contour" type="button" onClick={() => { void copy(link.url, link.expire_le); }}>Copier le lien</button><small>La page d'installation de ce lien n'est pas encore disponible dans le serveur factice. Aucun envoi n'a été fait.</small></div>}</section>
+    {parc.relies > 0 && installer}
 
     <dialog ref={retireRef} className="ae-confirmation" aria-labelledby="retire-title" onClose={() => setRetireTarget(null)}><h2 id="retire-title">Retirer {retireTarget?.nom} du suivi ?</h2><p>Cette action retire uniquement cet ordinateur. La personne reste dans l'équipe. La restauration et l'archivage de l'historique ne sont pas confirmés dans cette démo.</p>{retireError && <p className="form-message form-message--error" role="alert">{retireError}</p>}<div className="ae-confirmation__actions"><button className="ae-bouton ae-bouton--contour" type="button" disabled={!!busyPoste} onClick={() => retireRef.current?.close()}>Annuler</button><button className="ae-bouton ae-bouton--bloquer" type="button" disabled={!!busyPoste} onClick={() => { void retirePoste(); }}>{busyPoste ? 'Retrait…' : 'Retirer cet ordinateur'}</button></div></dialog>
   </div>;

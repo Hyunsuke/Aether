@@ -24,7 +24,7 @@ async function loadDashboard(token: string, organisationId: string, isProvider: 
   };
 }
 
-export function HomePage({ token, organisationId, isProvider }: { token: string; organisationId: string; isProvider: boolean }) {
+export function HomePage({ token, organisationId, isProvider, onInstaller }: { token: string; organisationId: string; isProvider: boolean; onInstaller?: () => void }) {
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -147,6 +147,11 @@ export function HomePage({ token, organisationId, isProvider }: { token: string;
       <div><span className="ae-surtitre">Accueil</span><h1 id="home-title" className="ae-titre">{accueil.phrase}</h1><p>{accueil.a_regarder.length ? 'Environ 2 minutes. Le reste est sous contrôle.' : 'Aucun point ne demande votre attention.'}</p></div>
       <div className="home-postes"><strong>{accueil.postes.proteges} / {accueil.postes.prevus}</strong><span>ordinateurs protégés</span><div className="ae-progression" aria-label={`${accueil.postes.proteges} ordinateurs protégés sur ${accueil.postes.prevus}`}><span style={{ width: `${Math.min(100, Math.round(100 * accueil.postes.proteges / Math.max(1, accueil.postes.prevus)))}%` }} /></div></div>
     </section>
+
+    {onInstaller && accueil.postes.proteges === 0 && <section className="ae-carte home-installer" aria-labelledby="home-installer-title">
+      <div><h2 id="home-installer-title" className="ae-titre">Installez Aether sur un premier Mac</h2><p>Sur le vôtre : une commande, puis « Se connecter » avec ce compte. Pour les autres : un lien d'invitation à envoyer.</p></div>
+      <button className="ae-bouton ae-bouton--principal" type="button" onClick={onInstaller}>Installer Aether</button>
+    </section>}
 
     <div className="home-columns">
       <div className="home-primary">

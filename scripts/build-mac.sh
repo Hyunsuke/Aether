@@ -12,6 +12,8 @@ APP="$ROOT/build/Aether.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
 cp "$BIN/AetherBar" "$APP/Contents/MacOS/AetherBar"
+# Le hook voyage aussi dans l'app : téléchargée seule (sans install.sh), elle l'installe elle-même.
+cp "$BIN/aether-hook" "$APP/Contents/MacOS/aether-hook"
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
