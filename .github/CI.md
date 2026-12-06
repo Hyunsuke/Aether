@@ -16,7 +16,7 @@ Détail de `ci.yml`. Chaque partie ne tourne que si ses fichiers ont changé ; u
 |---|---|---|
 | pre-commit | tous | Les mêmes vérifications que le hook local, sur les fichiers modifiés de la PR |
 | Secrets (gitleaks) | tous | Aucun secret (clé, jeton, mot de passe) dans les commits de la PR |
-| Backend | `backend/` | `node --test backend/src/*/*.test.ts` et la vérification des types |
+| Backend | `backend/` | Les tests des règles, notifications et décisions ; dès que le service a son `package.json` : ses dépendances, ses types et ses tests contre un PostgreSQL de la CI |
 | Serveur factice | `mock/` | Le serveur démarre et répond |
 | Serveur du MVP | `server/` | `npm test` |
 | Console | `console/`, `ui/` | `npm test` et `npm run build` ; le build est téléchargeable 7 jours |

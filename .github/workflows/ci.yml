@@ -138,20 +138,45 @@ jobs:
             git /repo --log-opts="$RANGE" --redact --verbose --no-banner
 
   backend:
-    name: Backend (règles, notifications, décisions)
+    name: Backend (service, règles, notifications, décisions)
     needs: changes
     if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
+    # Même PostgreSQL que backend/docker-compose.yml : les tests du service y créent une base par fichier.
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: aether
+          POSTGRES_PASSWORD: aether
+          POSTGRES_DB: aether
+        ports:
+          - 5480:5432
+        options: >-
+          --health-cmd "pg_isready -U aether"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 20
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-          cache-dependency-path: .github/ci/package-lock.json
-      - name: Tests
+      - name: Tests des règles, notifications et décisions
         run: node --test backend/src/*/*.test.ts
-      - name: Vérification des types
+      # Dès que le service (Patrick, #10) a son package.json : ses dépendances, ses types, ses tests.
+      - name: Service · dépendances
+        if: hashFiles('backend/package.json') != ''
+        run: npm ci --prefix backend
+      - name: Service · vérification des types
+        if: hashFiles('backend/package.json') != ''
+        run: npm --prefix backend run typecheck
+      - name: Service · tests (PostgreSQL)
+        if: hashFiles('backend/package.json') != ''
+        run: npm --prefix backend test
+      # Avant le service : les modules seuls, avec les outils de .github/ci.
+      - name: Modules seuls · vérification des types
+        if: hashFiles('backend/package.json') == ''
         run: |
           npm ci --prefix .github/ci
           npx --prefix .github/ci tsc -p .github/ci/tsconfig.backend.json
@@ -334,12 +359,12 @@ jobs:
           cache-to: type=gha,mode=max
       - name: Démarre, répond, garde son jeton
         run: |
-          docker run -d --name aether -p 4747:4747 -v aether-donnees:/data aether-server:ci
-          for _ in $(seq 1 50); do [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:4747/)" = "302" ] && break; sleep 0.3; done
-          [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:4747/)" = "302" ]
+          docker run -d --name aether -p 6000:6000 -v aether-donnees:/data aether-server:ci
+          for _ in $(seq 1 50); do [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:6000/)" = "302" ] && break; sleep 0.3; done
+          [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:6000/)" = "302" ]
           JETON="$(docker exec aether node -e 'console.log(require("/data/config.json").token)')"
-          [ "$(curl -s -o /dev/null -w '%{http_code}' -H "x-aether-token: $JETON" http://127.0.0.1:4747/api/state)" = "200" ]
-          [ "$(curl -s -o /dev/null -w '%{http_code}' -H 'x-aether-token: mauvais' http://127.0.0.1:4747/api/state)" = "401" ]
+          [ "$(curl -s -o /dev/null -w '%{http_code}' -H "x-aether-token: $JETON" http://127.0.0.1:6000/api/state)" = "200" ]
+          [ "$(curl -s -o /dev/null -w '%{http_code}' -H 'x-aether-token: mauvais' http://127.0.0.1:6000/api/state)" = "401" ]
           # Une nouvelle version de l'image (watchtower) garde le même jeton : les Mac restent branchés.
           docker rm -f aether
           docker run -d --name aether -v aether-donnees:/data aether-server:ci

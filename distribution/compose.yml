@@ -1,13 +1,17 @@
 # Serveur Aether sur une machine à vous, joignable depuis Internet par un tunnel Cloudflare
 # (ex. https://aether.hyunsuke.fr), et mis à jour tout seul à chaque release.
 #
-#   CLOUDFLARE_TUNNEL_TOKEN=… docker compose -f distribution/compose.yml up -d
+#   Dans un dossier qui contient ce fichier et un fichier .env (CLOUDFLARE_TUNNEL_TOKEN=…) :
+#   docker compose up -d
 #
-# Mode d'emploi complet : distribution/README.md
+# Mode d'emploi complet (Mac mini, tunnel, port 6000) : distribution/README.md
 services:
   aether:
     image: ghcr.io/hyunsuke/aether-server:latest
     restart: unless-stopped
+    ports:
+      # Sur la machine : http://localhost:6000 (le tunnel, lui, passe par le réseau de Docker).
+      - "6000:6000"
     volumes:
       # Jeton, configuration et journal : gardés d'une version à l'autre.
       - aether-donnees:/data

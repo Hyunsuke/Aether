@@ -9,6 +9,7 @@ on:
     paths:
       - "backend/**"
       - ".github/ci/backend-pret.sh"
+      - ".github/workflows/backend-pret.yml"
   workflow_dispatch:
 
 permissions:

@@ -65,24 +65,90 @@ Les deux façons partagent `~/.aether/` (configuration et hook). Ce qu'il faut s
 - Si Aether est aussi installé dans `/Applications`, deux icônes peuvent apparaître dans la barre de menus : quittez-en une.
 - Sur un Mac de développement, le plus simple est de ne pas activer les mises à jour automatiques (`--sans-mise-a-jour`), ou de ne pas installer par `curl` du tout.
 
-## Mettre le serveur en ligne (ex. aether.hyunsuke.fr)
+## Mettre le serveur en ligne sur un Mac mini (ex. aether.hyunsuke.fr)
 
-Le serveur tourne dans Docker sur une machine à vous (un mini-PC, un Raspberry Pi, un VPS…). Le tunnel Cloudflare le rend joignable en HTTPS sans ouvrir de port, et watchtower installe chaque nouvelle version.
+Le serveur tourne dans Docker sur le Mac mini, sur le **port 6000**. Le tunnel Cloudflare le rend joignable en HTTPS depuis Internet sans ouvrir de port sur la box, et watchtower installe chaque nouvelle version tout seul.
 
-1. Sur Cloudflare (le domaine `hyunsuke.fr` doit y être) : **Zero Trust** → **Networks** → **Tunnels** → **Create a tunnel** → type **Cloudflared** → nom `aether`. Copiez le jeton du tunnel (la longue chaîne après `--token`).
-2. Toujours dans le tunnel, onglet **Public Hostname** → **Add a public hostname** : sous-domaine `aether`, domaine `hyunsuke.fr`, service `HTTP`, URL `aether:4747`.
-3. Sur la machine, dans le dossier du dépôt :
+### 1. Préparer le Mac mini pour qu'il reste allumé (une fois)
+
+Dans **Réglages Système** :
+
+1. **Énergie** : activer « Empêcher la mise en veille automatique lorsque l'écran est éteint », « Réactiver pour l'accès au réseau » et « Démarrer automatiquement après une panne de courant ».
+2. **Utilisateurs et groupes** → **Ouvrir automatiquement la session en tant que** : choisir votre compte. Docker tourne dans la session : sans session ouverte après un redémarrage, le serveur ne repart pas.
+
+### 2. Installer Docker (une fois)
+
+1. Télécharger **Docker Desktop** pour Mac sur docker.com et l'installer (gratuit pour un usage personnel, l'enseignement et les petites entreprises).
+2. Dans Docker Desktop → **Settings** → **General** : cocher **Start Docker Desktop when you sign in to your computer**.
+3. Vérifier dans le Terminal :
    ```bash
-   CLOUDFLARE_TUNNEL_TOKEN=le-jeton-copié docker compose -f distribution/compose.yml up -d
+   docker --version
    ```
-4. Vérifiez : `https://aether.hyunsuke.fr` doit afficher la console (elle demande le jeton).
-5. Sur GitHub, une fois : **Settings** → **Secrets and variables** → **Actions** → onglet **Variables** → **New repository variable** : nom `AETHER_SERVEUR`, valeur `https://aether.hyunsuke.fr`. Les prochaines releases l'utiliseront par défaut : `--jeton` suffira.
-6. Si `docker compose` ne peut pas télécharger l'image (`denied`) : sur GitHub, votre profil → **Packages** → `aether-server` → **Package settings** → **Change visibility** → **Public**.
+   Résultat attendu : `Docker version …`.
+
+### 3. Créer le tunnel Cloudflare (une fois)
+
+Le domaine `hyunsuke.fr` doit être géré par Cloudflare.
+
+1. Cloudflare → **Zero Trust** → **Networks** → **Tunnels** → **Create a tunnel** → type **Cloudflared** → nom `aether`.
+2. Copier le jeton du tunnel (la longue chaîne après `--token` dans la commande affichée). Ne pas lancer cette commande : Docker s'en charge.
+3. Onglet **Public Hostname** → **Add a public hostname** : sous-domaine `aether`, domaine `hyunsuke.fr`, type `HTTP`, URL `aether:6000`.
+
+### 4. Lancer le serveur (une fois)
+
+Dans le Terminal du Mac mini :
+
+```bash
+mkdir -p ~/aether && cd ~/aether
+```
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/Hyunsuke/Aether/main/distribution/compose.yml
+```
+
+```bash
+echo "CLOUDFLARE_TUNNEL_TOKEN=COLLEZ-ICI-LE-JETON-DU-TUNNEL" > .env
+```
+
+```bash
+docker compose up -d
+```
+
+Résultat attendu : trois conteneurs `Started` (aether, cloudflared, watchtower). Vérifier :
+
+```bash
+docker compose ps
+```
+
+Les trois doivent être `Up`, et `aether` `(healthy)` au bout de 30 secondes. Puis ouvrir `https://aether.hyunsuke.fr` depuis n'importe où : la console s'affiche.
+
+C'est tout. Ensuite, sans rien faire :
+
+- le Mac mini redémarre → la session s'ouvre → Docker Desktop démarre → les trois conteneurs repartent (`restart: unless-stopped`) ;
+- une PR fusionnée sur `main` → nouvelle image → watchtower la prend dans les 5 minutes.
+
+Si `docker compose up` répond `denied` en téléchargeant l'image : sur GitHub, votre profil → **Packages** → `aether-server` → **Package settings** → **Change visibility** → **Public**.
+
+### Le port 6000 et les navigateurs
+
+Chrome, Safari et Firefox refusent d'ouvrir une adresse en `:6000` (port réservé à X11, « ERR_UNSAFE_PORT »). Ce n'est pas gênant : on passe par `https://aether.hyunsuke.fr`, sans numéro de port. L'app Mac, le hook et `curl` utilisent `http://localhost:6000` sans problème, par exemple pour vérifier depuis le Mac mini :
+
+```bash
+curl -I http://localhost:6000
+```
+
+Résultat attendu : `HTTP/1.1 302 Found`.
+
+### 5. Dire aux releases où est le serveur (une fois, sur GitHub)
+
+**Settings** → **Secrets and variables** → **Actions** → onglet **Variables** → **New repository variable** : nom `AETHER_SERVEUR`, valeur `https://aether.hyunsuke.fr`. Les releases suivantes l'utiliseront par défaut : `--jeton` suffira dans la commande d'installation.
 
 ### Récupérer le jeton
 
+Sur le Mac mini, dans `~/aether` :
+
 ```bash
-docker compose -f distribution/compose.yml exec aether cat /data/config.json
+docker compose exec aether cat /data/config.json
 ```
 
 La console est à `https://aether.hyunsuke.fr/console?k=LE_JETON` et la page téléphone à `https://aether.hyunsuke.fr/phone?k=LE_JETON`.

@@ -11,7 +11,7 @@ FROM node:24-alpine
 
 ENV NODE_ENV=production \
     AETHER_HOME=/data \
-    AETHER_PORT=4747
+    AETHER_PORT=6000
 
 WORKDIR /app
 # Le serveur n'a aucune dépendance npm : ses fichiers suffisent.
@@ -21,7 +21,8 @@ RUN rm -rf node_modules ./*.test.mjs && mkdir -p /data && chown node:node /data
 USER node
 # Jeton, configuration et journal des actions : à garder d'une mise à jour à l'autre.
 VOLUME ["/data"]
-EXPOSE 4747
+# Port 6000 : celui de la machine qui héberge (Mac mini), et celui que vise le tunnel Cloudflare.
+EXPOSE 6000
 
 # « / » renvoie vers la console : une réponse 302 suffit à dire que le serveur tourne.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
