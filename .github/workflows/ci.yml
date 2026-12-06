@@ -282,7 +282,9 @@ jobs:
           ditto build/Aether.app "$RUNNER_TEMP/archive/Aether.app"
           cp "$HOME/.aether/bin/aether-hook" "$RUNNER_TEMP/archive/aether-hook"
           (cd "$RUNNER_TEMP/archive" && ditto -c -k . "$RUNNER_TEMP/Aether-mac.zip")
-          export HOME="$RUNNER_TEMP/salarie" AETHER_APPLICATIONS="$RUNNER_TEMP/apps"
+          # Swift prend le dossier personnel du compte, pas $HOME : AETHER_HOME dit au hook où est le dossier
+          # du « salarié » de test. Sur un vrai Mac, les deux sont le même et rien n'est à préciser.
+          export HOME="$RUNNER_TEMP/salarie" AETHER_HOME="$RUNNER_TEMP/salarie/.aether" AETHER_APPLICATIONS="$RUNNER_TEMP/apps"
           bash distribution/install.sh --archive "$RUNNER_TEMP/Aether-mac.zip" --serveur http://127.0.0.1:4790 --jeton "$JETON" --sans-mise-a-jour --sans-demarrage
           grep -q aether-hook "$HOME/.claude/settings.json"
           # Une lecture de secrets est refusée par le serveur, une commande ordinaire passe.
