@@ -6,6 +6,14 @@ Sur les ordinateurs des salariés tournent ChatGPT, Claude, Grok, Copilot, parfo
 
 > Présentation du projet : https://claude.ai/artifact/LqDeWGzpPUTuoADTHshZWq
 >
+> **Installer Aether sur un Mac**, sans rien compiler, dans le Terminal :
+>
+> ```bash
+> curl -fsSL https://github.com/Hyunsuke/Aether/releases/latest/download/install.sh | bash -s -- --jeton VOTRE_JETON
+> ```
+>
+> Toujours la dernière version de `main`, mise à jour toute seule ensuite. Détails, serveur en ligne et options : [distribution/README.md](distribution/README.md).
+>
 > **Tester le MVP sur son Mac : voir [TESTER.md](TESTER.md).** Code : `server/` (serveur, règles, console, page téléphone), `mac/` (application barre de menus et hook Claude Code, en Swift), `scripts/` (compilation, installation du hook, dossier de démo).
 
 Ce document distingue deux choses :

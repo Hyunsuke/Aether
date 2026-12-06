@@ -1,0 +1,40 @@
+# Analyse de sécurité du code (CodeQL) : injections, secrets en clair, failles des workflows…
+# Les alertes apparaissent dans l'onglet Security du dépôt. Gratuit pour un dépôt public.
+name: CodeQL
+
+on:
+  pull_request:
+    branches: [main, maquetteTest]
+  push:
+    branches: [main, maquetteTest]
+  schedule:
+    - cron: "17 6 * * 1" # chaque lundi, pour les failles découvertes depuis
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codeql-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyse:
+    name: Analyse (${{ matrix.langage }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        langage: [javascript-typescript, python, actions]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.langage }}
+          queries: security-extended
+      - uses: github/codeql-action/analyze@v4
+        with:
+          category: /langage:${{ matrix.langage }}
