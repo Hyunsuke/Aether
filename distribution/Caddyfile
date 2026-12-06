@@ -25,10 +25,10 @@
 		}
 	}
 
-	# Site public : la démo de la facture piégée, le scan gratuit et la présentation (PDF).
+	# Site public : la démo de la facture piégée, le scan gratuit et la présentation.
 	redir /demo /site/demo/ 308
 	redir /scan /site/scan/ 308
-	redir /pres /site/pres/aether-pitch.pdf 308
+	redir /pres /site/pres/ 308
 	@pub path /site/* /ui/*
 	handle @pub {
 		root * /srv/pub

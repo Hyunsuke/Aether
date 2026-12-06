@@ -7,7 +7,7 @@ Pages statiques, sans compilation ni compte. Servies par la même adresse que la
 | `/demo` | **La facture piégée** (#27) : une boîte mail, un texte caché, le choix du métier, la bascule « Avec Aether / Sans Aether ». L'alerte du téléphone s'affiche à côté et se décide pour de vrai |
 | `/scan` | **Le scan gratuit** (#28) : métier et estimation, puis l'application `aether-scan` |
 | `/site/scan/resultat.html` | Le résultat, comparé à l'estimation |
-| `/pres` | La présentation d'Aether en PDF (`site/pres/aether-pitch.pdf`) |
+| `/pres` | La présentation d'Aether : les diapos en images (lisibles sur tous les téléphones) et le PDF à télécharger |
 
 Le scan ne passe par aucun serveur : l'application `mac/Sources/AetherScan` ouvre la page de résultat avec la liste des IA dans l'adresse (après le `#`). Elle ne contient que des noms et des phrases, jamais un chemin, une commande ni un dossier. L'estimation reste dans le navigateur (`localStorage`).
 
