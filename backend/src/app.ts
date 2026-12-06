@@ -230,7 +230,8 @@ export function buildApp() {
           await c.query('DELETE FROM sessions WHERE personne_id = $1', [id]);
           // A provider of this company also stops being asked to decide for its clients.
           await c.query('DELETE FROM acces WHERE personne_id = $1', [id]);
-          const macs = (await c.query('UPDATE postes SET personne_id = NULL WHERE personne_id = $1 RETURNING id', [id])).rows.map((r) => r.id);
+          // Their Macs leave with them: retired, so Aether stops controlling their AIs there (410 to the app and hook).
+          const macs = (await c.query('UPDATE postes SET personne_id = NULL, retire = true WHERE personne_id = $1 RETURNING id', [id])).rows.map((r) => r.id);
           await c.query('UPDATE actions SET archivee_le = now() WHERE poste_id = ANY($1) AND archivee_le IS NULL', [macs]);
           await c.query('COMMIT');
         } catch (err) {

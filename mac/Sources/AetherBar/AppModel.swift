@@ -72,7 +72,8 @@ final class AppModel: ObservableObject {
                 switch r {
                 case .failure(let e):
                     self.erreur = e.description.prefix(1).uppercased() + e.description.dropFirst()
-                case .success(let c):
+                case .success(var c):
+                    c.libere = nil
                     do {
                         try c.save()
                         self.config = c
@@ -87,7 +88,14 @@ final class AppModel: ObservableObject {
     }
 
     /// Délie ce Mac : il n'envoie plus rien, et le hook refuse les actions jusqu'à une nouvelle connexion.
-    func delier() {
+    /// Le dirigeant est prévenu (« Aether arrêté »), tant que le jeton vaut encore quelque chose.
+    func delier(prevenir: Bool = true) {
+        let ancien = config
+        if prevenir && ancien.relie {
+            Task.detached(priority: .utility) {
+                Service.evenements([(type: "agent.arret", donnees: ["raison": "arret_utilisateur"])], config: ancien)
+            }
+        }
         var c = config
         c.token = nil
         c.organisation = nil
@@ -95,6 +103,17 @@ final class AppModel: ObservableObject {
         config = c
         serverReachable = nil
         breaker = false
+    }
+
+    /// Retiré de l'entreprise depuis la console (le Mac, ou la personne partie de l'équipe) :
+    /// Aether lâche ce Mac. Claude Code est débranché et refonctionne comme avant Aether.
+    func liberer() {
+        config = ClaudeCode.liberer(config)
+        serverReachable = nil
+        breaker = false
+        suspendu = false
+        erreur = "Ce Mac ne fait plus partie de l’entreprise : Aether ne contrôle plus vos IA. Pour le relier à nouveau, connectez-vous."
+        refresh()
     }
 
     /// Lien « aether://rejoindre?code=… » (page d'invitation) : relie le Mac avec ce code.
@@ -144,9 +163,13 @@ final class AppModel: ObservableObject {
                 return
             }
             await MainActor.run {
+                if c.libere {
+                    self.liberer()
+                    return
+                }
                 if c.retire {
                     // Retiré dans la console : le jeton ne vaut plus rien.
-                    self.delier()
+                    self.delier(prevenir: false)
                     self.erreur = "Ce Mac a été retiré de l’entreprise. Reconnectez-vous pour le relier à nouveau."
                     return
                 }

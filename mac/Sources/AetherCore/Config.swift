@@ -9,11 +9,15 @@ public struct AetherConfig: Codable {
     public var token: String?
     /// Nom de l'entreprise, pour l'affichage.
     public var organisation: String?
+    /// Retiré de l'entreprise depuis la console (le Mac, ou la personne partie de l'équipe) :
+    /// Aether ne contrôle plus les IA de ce Mac, le hook laisse tout passer jusqu'à une nouvelle connexion.
+    public var libere: Bool?
 
-    public init(serverURL: String, token: String? = nil, organisation: String? = nil) {
+    public init(serverURL: String, token: String? = nil, organisation: String? = nil, libere: Bool? = nil) {
         self.serverURL = serverURL
         self.token = token
         self.organisation = organisation
+        self.libere = libere
     }
 
     /// Le service par défaut : AETHER_SERVEUR, sinon celui inscrit dans l'app à la release, sinon aether.hyunsuke.fr.
@@ -44,6 +48,9 @@ public struct AetherConfig: Codable {
 
     /// Le poste est relié à une entreprise.
     public var relie: Bool { !(token ?? "").isEmpty }
+
+    /// Libéré par l'entreprise et pas relié depuis : Aether n'intervient plus.
+    public var estLibere: Bool { !relie && libere == true }
 
     public var base: URL? { URL(string: serverURL.hasSuffix("/") ? String(serverURL.dropLast()) : serverURL) }
 

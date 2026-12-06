@@ -57,6 +57,11 @@ Pourquoi `curl` reste le plus simple : sans compte Apple Developer, l'applicatio
 
 - **Le salarié** ne peut pas suspendre Aether depuis l'app. Il peut quitter l'app ou la désinstaller (ses fichiers sont dans son dossier) : le dirigeant en est alors prévenu (poste « Aether arrêté » dans la console et sur son téléphone). L'en empêcher vraiment demande un outil de gestion des Mac (MDM).
 - **La direction** suspend Aether sur un poste dans la console : **Ordinateurs** → le poste → **Suspendre Aether**. Plus rien n'est bloqué sur ce Mac jusqu'à **Réactiver Aether** ; l'app y affiche « Suspendu par le dirigeant ». Le disjoncteur (tout couper) l'emporte toujours.
+- **Pour de bon**, la direction retire la personne de l'équipe (**Équipe** → **Les personnes de l'équipe** → **Retirer de l'équipe**) ou seulement son Mac (**Ordinateurs** → **Retirer ce Mac**). Aether lâche alors ce Mac en quelques secondes : l'app retire son hook de Claude Code, qui refonctionne comme avant Aether, et affiche « Ce Mac ne fait plus partie de l'entreprise ». Même si l'app est fermée, le hook laisse tout passer (le service lui répond 410). Pour le suivre à nouveau : se reconnecter dans le menu Aether ; le Mac reprend sa ligne dans **Ordinateurs**.
+
+### Un Mac = un ordinateur dans la console
+
+Le Mac envoie à la connexion une empreinte de son identifiant matériel (jamais l'identifiant lui-même). Se déconnecter puis se reconnecter, ou relancer l'installation, réutilise la même ligne dans **Ordinateurs** au lieu d'en créer une nouvelle.
 
 ## Développer : les commandes habituelles
 

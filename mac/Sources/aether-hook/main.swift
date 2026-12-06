@@ -7,6 +7,8 @@
 // Règle d'or : en cas de doute, on REFUSE. Claude Code laisse passer une action si un hook
 // plante ou dépasse son délai ; ce binaire répond donc « refusé » de lui-même dans tous les cas
 // d'échec (service injoignable, poste non relié, entrée illisible, délai atteint).
+// Seule exception : le Mac a été retiré de l'entreprise depuis la console (réponse 410, ou repère
+// « libere » posé par l'app). Aether lâche alors ce Mac et laisse tout passer.
 // La commande installée est « '<chemin>/aether-hook' || exit 2 » : si le binaire manque ou plante,
 // le shell renvoie le code 2, que Claude Code traite aussi comme un refus.
 
@@ -61,7 +63,9 @@ guard let payload = (try? JSONSerialization.jsonObject(with: input)) as? [String
     deny("entrée illisible, action refusée par défaut.")
 }
 
-guard let config = AetherConfig.load(), config.relie, let base = config.base else {
+let configLue = AetherConfig.load()
+if configLue?.estLibere == true { passThrough() }
+guard let config = configLue, config.relie, let base = config.base else {
     deny("ce Mac n'est relié à aucune entreprise : ouvrez Aether dans la barre de menus et connectez-vous. Action refusée par défaut.")
 }
 
@@ -93,6 +97,7 @@ func apply(_ r: Reponse) -> Never? {
 }
 
 func refusParCode(_ code: Int) -> Never {
+    if code == 410 { passThrough() }  // Retiré de l'entreprise : Aether ne contrôle plus ce Mac.
     if code == 401 {
         deny("ce Mac n'est plus relié à l'entreprise (retiré dans la console ?) : reconnectez-vous dans le menu Aether. Action refusée par défaut.")
     }
@@ -122,6 +127,8 @@ case .success(let (code, data)):
             if code == 200, let next = decode(data) {
                 relancer = next.relancer_apres_accord ?? relancer
                 _ = apply(next)
+            } else if code == 410 {
+                passThrough()
             } else {
                 Thread.sleep(forTimeInterval: 1)
             }
