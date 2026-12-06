@@ -1,0 +1,39 @@
+# Serveur Aether sur une machine à vous, joignable depuis Internet par un tunnel Cloudflare
+# (ex. https://aether.hyunsuke.fr), et mis à jour tout seul à chaque release.
+#
+#   CLOUDFLARE_TUNNEL_TOKEN=… docker compose -f distribution/compose.yml up -d
+#
+# Mode d'emploi complet : distribution/README.md
+services:
+  aether:
+    image: ghcr.io/hyunsuke/aether-server:latest
+    restart: unless-stopped
+    volumes:
+      # Jeton, configuration et journal : gardés d'une version à l'autre.
+      - aether-donnees:/data
+    environment:
+      AETHER_DECISION_TIMEOUT: "45"
+      # AETHER_NTFY_TOPIC: "aether-un-nom-difficile-a-deviner"
+    labels:
+      - com.centurylinklabs.watchtower.enable=true
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?Donnez le jeton du tunnel Cloudflare}
+    depends_on:
+      - aether
+
+  # Regarde toutes les 5 minutes si une nouvelle image est sortie, et relance le serveur avec.
+  # (containrrr/watchtower est archivé depuis 2025 : ceci est son successeur maintenu.)
+  watchtower:
+    image: nickfedor/watchtower:latest
+    restart: unless-stopped
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    command: --label-enable --interval 300 --cleanup
+
+volumes:
+  aether-donnees:

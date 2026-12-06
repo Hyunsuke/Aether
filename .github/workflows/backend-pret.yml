@@ -1,0 +1,45 @@
+# Signal automatique pour Patrick : dès que le backend (backend/, #10) a un serveur qu'on peut lancer,
+# une issue est ouverte (une seule fois) pour publier son image Docker comme celle du serveur du MVP.
+# La CI l'annonce aussi sur chaque PR qui touche backend/ (job « Distribution » de ci.yml).
+name: Backend prêt
+
+on:
+  push:
+    branches: [main, maquetteTest]
+    paths:
+      - "backend/**"
+      - ".github/ci/backend-pret.sh"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend-patrick:
+    name: Backend de Patrick prêt ?
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Ouvrir une issue si son serveur existe et n'est pas encore publié
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPOT: ${{ github.repository }}
+        run: |
+          etat="$(.github/ci/backend-pret.sh --raison)"
+          echo "Backend : $etat"
+          [ "$etat" = "non" ] && exit 0
+          TITRE="Publier l'image Docker du backend"
+          if [ -n "$(gh issue list --repo "$DEPOT" --state open --search "\"$TITRE\" in:title" --json number -q '.[].number')" ]; then
+            echo "Issue déjà ouverte."
+            exit 0
+          fi
+          gh issue create --repo "$DEPOT" --title "$TITRE" --assignee Patricklevyy --assignee Hyunsuke --body "Détecté automatiquement par la release : ${etat#oui : }.
+
+          Le backend a maintenant un serveur : il faut le publier comme le serveur du MVP.
+          - [ ] Écrire \`distribution/backend.Dockerfile\` (modèle : \`distribution/server.Dockerfile\`)
+          - [ ] L'ajouter au job \`docker\` de \`.github/workflows/release.yml\` et au job \`distribution\` de \`.github/workflows/ci.yml\`
+          - [ ] Mettre à jour \`distribution/compose.yml\` et \`distribution/README.md\`
+          - [ ] Retirer le signal de \`.github/ci/backend-pret.sh\` une fois fait"

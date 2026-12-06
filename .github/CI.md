@@ -5,6 +5,8 @@
 | Workflow | Quand | Ce qu'il fait |
 |---|---|---|
 | `ci.yml` | chaque PR, chaque push sur `main` et `maquetteTest` | Les tests et le build de chaque partie modifiée, puis le résumé « CI OK » |
+| `release.yml` | chaque fusion sur `main` qui touche `mac/`, `server/` ou `distribution/` | Release GitHub (app Mac universelle, `install.sh`) et image Docker du serveur sur GHCR : voir [distribution/README.md](../distribution/README.md) |
+| `backend-pret.yml` | chaque fusion qui touche `backend/` | Ouvre une issue pour Patrick dès que le backend a un serveur à publier |
 | `codeql.yml` | PR et push sur `main` et `maquetteTest`, chaque lundi | Analyse de sécurité du JavaScript/TypeScript, du Python et des workflows (onglet Security) |
 | `dependabot.yml` | chaque lundi | Une PR groupée de mises à jour des dépendances par dossier |
 
@@ -19,7 +21,8 @@ Détail de `ci.yml`. Chaque partie ne tourne que si ses fichiers ont changé ; u
 | Serveur du MVP | `server/` | `npm test` |
 | Console | `console/`, `ui/` | `npm test` et `npm run build` ; le build est téléchargeable 7 jours |
 | Page téléphone | `phone/`, `ui/`, `mock/` | Les parcours de bout en bout contre le serveur factice et `npm run build` |
-| App Mac et hook | `mac/`, `scripts/build-mac.sh` | Compilation sur un Mac de GitHub, hook qui refuse tout sans configuration, inventaire sans écran ; `Aether.app` téléchargeable 7 jours |
+| App Mac et hook | `mac/`, `scripts/build-mac.sh`, `server/`, `distribution/install.sh` | Compilation sur un Mac de GitHub, hook qui refuse tout sans configuration, inventaire sans écran, installation complète par `install.sh` branchée sur un vrai serveur ; `Aether.app` téléchargeable 7 jours |
+| Distribution | `server/`, `backend/`, `distribution/` | L'image Docker du serveur se construit, démarre, répond, garde son jeton d'une version à l'autre ; avertissement si le backend est prêt à publier |
 | **CI OK** | — | Vert si tout ce qui a tourné est vert |
 
 Pour récupérer `Aether.app` compilée par la CI : onglet **Actions** → la CI de la PR → en bas, **Artifacts** → `Aether-mac-…`.

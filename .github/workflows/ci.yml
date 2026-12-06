@@ -10,7 +10,8 @@
 #   server       tests du serveur du MVP
 #   console      tests + build (tsc + vite)
 #   phone        tests de bout en bout contre le serveur factice + build
-#   mac          compilation Swift, essais sans écran, Aether.app en artefact
+#   mac          compilation Swift, essais sans écran, installation par install.sh, Aether.app en artefact
+#   distribution image Docker du serveur construite et démarrée ; signal si le backend de Patrick est prêt
 name: CI
 
 on:
@@ -44,6 +45,7 @@ jobs:
       console: ${{ steps.filtre.outputs.console }}
       phone: ${{ steps.filtre.outputs.phone }}
       mac: ${{ steps.filtre.outputs.mac }}
+      distribution: ${{ steps.filtre.outputs.distribution }}
     steps:
       - uses: actions/checkout@v7
       - uses: dorny/paths-filter@v4
@@ -76,6 +78,14 @@ jobs:
               - *ci
               - 'mac/**'
               - 'scripts/build-mac.sh'
+              - 'distribution/install.sh'
+              - 'server/**'
+            distribution:
+              - *ci
+              - 'server/**'
+              - 'backend/**'
+              - 'distribution/**'
+              - '.github/workflows/release.yml'
 
   pre-commit:
     name: pre-commit
@@ -261,6 +271,25 @@ jobs:
           export AETHER_HOME="$RUNNER_TEMP/vide"
           build/Aether.app/Contents/MacOS/AetherBar --scan > scan.json
           node -e 'const s = JSON.parse(require("fs").readFileSync("scan.json", "utf8")); for (const k of ["host", "flows"]) if (!(k in s)) { console.error("champ manquant : " + k); process.exit(1); } console.log("inventaire OK")'
+      - name: Installation par install.sh, branchée sur un vrai serveur
+        run: |
+          # Un serveur Aether et un dossier personnel à part : l'installation complète, comme chez un salarié.
+          export AETHER_PORT=4790
+          AETHER_HOME="$RUNNER_TEMP/serveur" node server/index.mjs > "$RUNNER_TEMP/serveur.log" 2>&1 &
+          for _ in $(seq 1 50); do curl -fsS -o /dev/null http://127.0.0.1:4790/ 2>/dev/null && break; sleep 0.2; done
+          JETON="$(node -e 'console.log(require(process.argv[1]).token)' "$RUNNER_TEMP/serveur/config.json")"
+          mkdir -p "$RUNNER_TEMP/archive" "$RUNNER_TEMP/salarie" "$RUNNER_TEMP/apps"
+          ditto build/Aether.app "$RUNNER_TEMP/archive/Aether.app"
+          cp "$HOME/.aether/bin/aether-hook" "$RUNNER_TEMP/archive/aether-hook"
+          (cd "$RUNNER_TEMP/archive" && ditto -c -k . "$RUNNER_TEMP/Aether-mac.zip")
+          export HOME="$RUNNER_TEMP/salarie" AETHER_APPLICATIONS="$RUNNER_TEMP/apps"
+          bash distribution/install.sh --archive "$RUNNER_TEMP/Aether-mac.zip" --serveur http://127.0.0.1:4790 --jeton "$JETON" --sans-mise-a-jour --sans-demarrage
+          grep -q aether-hook "$HOME/.claude/settings.json"
+          # Une lecture de secrets est refusée par le serveur, une commande ordinaire passe.
+          echo '{"tool_name":"Read","tool_input":{"file_path":"/x/.env"},"cwd":"/tmp","session_id":"ci"}' | "$HOME/.aether/bin/aether-hook" | grep -q '"permissionDecision":"deny"'
+          [ -z "$(echo '{"tool_name":"Bash","tool_input":{"command":"ls"},"cwd":"/tmp","session_id":"ci"}' | "$HOME/.aether/bin/aether-hook")" ]
+          bash distribution/install.sh --desinstaller
+          if grep -q aether-hook "$HOME/.claude/settings.json"; then echo "le hook est resté branché"; exit 1; fi
       - name: Archiver Aether.app
         run: ditto -c -k --keepParent build/Aether.app Aether.app.zip
       - uses: actions/upload-artifact@v7
@@ -269,10 +298,53 @@ jobs:
           path: Aether.app.zip
           retention-days: 7
 
+  distribution:
+    name: Distribution (image Docker du serveur)
+    needs: changes
+    if: needs.changes.outputs.distribution == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Le backend de Patrick a-t-il un serveur ?
+        run: |
+          etat="$(.github/ci/backend-pret.sh --raison)"
+          echo "Backend : $etat"
+          if [ "$etat" != "non" ]; then
+            echo "::warning title=Backend prêt à publier::${etat#oui : }. Ajoutez son image Docker (distribution/server.Dockerfile comme modèle, job docker de release.yml)."
+            echo "### Le backend a un serveur : à publier en image Docker" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: docker/setup-buildx-action@v4
+      - name: Construire l'image
+        uses: docker/build-push-action@v7
+        with:
+          context: server
+          file: distribution/server.Dockerfile
+          load: true
+          tags: aether-server:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Démarre, répond, garde son jeton
+        run: |
+          docker run -d --name aether -p 4747:4747 -v aether-donnees:/data aether-server:ci
+          for _ in $(seq 1 50); do [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:4747/)" = "302" ] && break; sleep 0.3; done
+          [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:4747/)" = "302" ]
+          JETON="$(docker exec aether node -e 'console.log(require("/data/config.json").token)')"
+          [ "$(curl -s -o /dev/null -w '%{http_code}' -H "x-aether-token: $JETON" http://127.0.0.1:4747/api/state)" = "200" ]
+          [ "$(curl -s -o /dev/null -w '%{http_code}' -H 'x-aether-token: mauvais' http://127.0.0.1:4747/api/state)" = "401" ]
+          # Une nouvelle version de l'image (watchtower) garde le même jeton : les Mac restent branchés.
+          docker rm -f aether
+          docker run -d --name aether -v aether-donnees:/data aether-server:ci
+          sleep 2
+          [ "$(docker exec aether node -e 'console.log(require("/data/config.json").token)')" = "$JETON" ]
+          docker exec aether id -un | grep -qx node
+      - name: Journal du conteneur
+        if: failure()
+        run: docker logs aether || true
+
   ci-ok:
     name: CI OK
     if: always()
-    needs: [changes, pre-commit, secrets, backend, mock, server, console, phone, mac]
+    needs: [changes, pre-commit, secrets, backend, mock, server, console, phone, mac, distribution]
     runs-on: ubuntu-latest
     steps:
       - name: Résumé

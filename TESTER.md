@@ -3,6 +3,8 @@
 Il faut macOS 13 ou plus récent, Xcode (ou ses outils en ligne de commande), Node 20 ou plus récent et Claude Code.
 Aucune dépendance à installer, aucun compte à créer.
 
+> Sans compiler : `curl -fsSL https://github.com/Hyunsuke/Aether/releases/latest/download/install.sh | bash -s -- --jeton VOTRE_JETON` installe la dernière version publiée (voir [distribution/README.md](distribution/README.md)). Ce guide-ci compile depuis le code, pour développer.
+
 ## 1. Compiler l'application et le hook (1 minute)
 
 ```bash

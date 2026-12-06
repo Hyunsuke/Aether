@@ -1,0 +1,149 @@
+# Release d'Aether, à chaque fusion sur main qui touche l'app Mac, le serveur ou la distribution.
+#
+#   Mac      Aether-mac.zip (Aether.app + aether-hook, universels Intel et Apple), install.sh, SHA256SUMS
+#            → Release GitHub ; « curl …/releases/latest/download/install.sh | bash » installe toujours la dernière.
+#   Serveur  image ghcr.io/<propriétaire>/aether-server:latest (+ :<version>, :sha-…), amd64 et arm64
+#            → watchtower la récupère tout seul sur le serveur.
+#
+# Variable du dépôt (Settings → Secrets and variables → Actions → Variables) :
+#   AETHER_SERVEUR   adresse publique du serveur, ex. https://aether.hyunsuke.fr
+#                    inscrite dans install.sh : il suffit alors de donner le jeton.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "mac/**"
+      - "server/**"
+      - "distribution/**"
+      - "scripts/build-mac.sh"
+      - ".github/workflows/release.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Deux fusions rapprochées : les releases se suivent, aucune n'est annulée à moitié.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  version:
+    name: Numéro de version
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+    steps:
+      - id: v
+        # Date du jour et numéro de passage : v2026.12.06-12. Toujours croissant, lisible par tous.
+        run: echo "tag=v$(date -u +%Y.%m.%d)-${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+
+  mac:
+    name: App Mac (universelle)
+    needs: version
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Construire Aether-mac.zip
+        env:
+          AETHER_SERVEUR: ${{ vars.AETHER_SERVEUR }}
+        run: distribution/construire-mac.sh "${{ needs.version.outputs.tag }}"
+      - name: Vérifier l'archive
+        run: |
+          mkdir -p "$RUNNER_TEMP/x" "$RUNNER_TEMP/vide"
+          ditto -x -k build/release/Aether-mac.zip "$RUNNER_TEMP/x"
+          lipo -archs "$RUNNER_TEMP/x/Aether.app/Contents/MacOS/AetherBar" | grep -q "x86_64 arm64"
+          lipo -archs "$RUNNER_TEMP/x/aether-hook" | grep -q "x86_64 arm64"
+          codesign --verify "$RUNNER_TEMP/x/Aether.app"
+          echo '{"tool_name":"Bash","tool_input":{"command":"ls"}}' | AETHER_HOME="$RUNNER_TEMP/vide" "$RUNNER_TEMP/x/aether-hook" | grep -q '"permissionDecision":"deny"'
+          (cd build/release && shasum -a 256 -c SHA256SUMS)
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-mac
+          path: build/release/
+          retention-days: 7
+
+  docker:
+    name: Image du serveur (GHCR)
+    needs: version
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Nom de l'image (en minuscules, exigé par GHCR)
+        id: image
+        env:
+          PROPRIETAIRE: ${{ github.repository_owner }}
+        run: echo "nom=ghcr.io/${PROPRIETAIRE,,}/aether-server" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/metadata-action@v6
+        id: meta
+        with:
+          images: ${{ steps.image.outputs.nom }}
+          tags: |
+            type=raw,value=latest
+            type=raw,value=${{ needs.version.outputs.tag }}
+            type=sha
+      - uses: docker/build-push-action@v7
+        with:
+          context: server
+          file: distribution/server.Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  publier:
+    name: Publier la release
+    needs: [version, mac, docker]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-mac
+          path: release
+      - name: Créer la release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.version.outputs.tag }}
+          SERVEUR: ${{ vars.AETHER_SERVEUR }}
+          DEPOT: ${{ github.repository }}
+          PROPRIETAIRE: ${{ github.repository_owner }}
+        run: |
+          if [ -n "$SERVEUR" ]; then OPTION_SERVEUR=""; else OPTION_SERVEUR=" --serveur https://votre-serveur"; fi
+          cat > notes.md <<EOF
+          ## Installer ou mettre à jour sur un Mac
+
+          \`\`\`bash
+          curl -fsSL https://github.com/$DEPOT/releases/latest/download/install.sh | bash -s -- --jeton VOTRE_JETON$OPTION_SERVEUR
+          \`\`\`
+
+          Le jeton est affiché par la console Aether. Une fois installé, Aether se met à jour tout seul.
+
+          ## Serveur
+
+          \`\`\`bash
+          docker pull ghcr.io/${PROPRIETAIRE,,}/aether-server:$TAG
+          \`\`\`
+          EOF
+          gh release create "$TAG" release/* \
+            --repo "$DEPOT" \
+            --target "$GITHUB_SHA" \
+            --title "Aether $TAG" \
+            --notes-file notes.md \
+            --generate-notes \
+            --latest
