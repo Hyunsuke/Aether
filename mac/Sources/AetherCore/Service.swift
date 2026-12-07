@@ -118,18 +118,95 @@ public enum Service {
 
     // MARK: Côté poste (jeton du poste)
 
-    /// Envoie des événements (poste.signal, poste.inventaire, commande.resultat…). Renvoie le code HTTP.
+    /// Envoie des événements (poste.signal, poste.inventaire, commande.resultat…). Renvoie le code HTTP
+    /// de l'envoi qui contient ces événements, ou nil si le service n'a pas pu les recevoir.
+    ///
+    /// Réseau coupé ou service en panne : les événements attendent dans ~/.aether/file-attente.json
+    /// et partent, dans l'ordre, avec le prochain envoi réussi (#16). Le service ignore un événement
+    /// déjà reçu (même id), donc un renvoi ne crée jamais de doublon.
     @discardableResult
     public static func evenements(_ liste: [(type: String, donnees: [String: Any])], config: AetherConfig) -> Int? {
-        guard let base = config.base, config.relie else { return nil }
+        guard let base = config.base, config.relie, let jeton = config.token else { return nil }
         let maintenant = iso.string(from: Date())
-        let evts: [[String: Any]] = liste.map {
+        let neufs: [[String: Any]] = liste.map {
             ["id": UUID().uuidString.lowercased(), "type": $0.type, "version": 1, "emis_le": maintenant, "donnees": $0.donnees]
         }
-        if case .success(let (code, _)) = appel("POST", "v1/evenements", base: base, token: config.token, corps: ["evenements": evts], timeout: 10) {
-            return code
+        verrouAttente.lock()
+        defer { verrouAttente.unlock() }
+        var reste = lireAttente(jeton: jeton) + neufs
+        var dernierCode: Int?
+        while !reste.isEmpty {
+            let lot = Array(reste.prefix(lotMax))
+            guard case .success(let (code, _)) = appel("POST", "v1/evenements", base: base, token: jeton,
+                                                        corps: ["evenements": lot], timeout: 10),
+                  code < 500, code != 429 else {
+                // Injoignable ou en panne : tout ce qui n'est pas parti attend le prochain envoi.
+                ecrireAttente(reste, jeton: jeton)
+                return nil
+            }
+            // 2xx : reçu. 4xx : refusé pour de bon (jeton retiré, événement invalide) ; le renvoyer
+            // échouerait de la même façon, on ne le garde pas.
+            dernierCode = code
+            reste.removeFirst(lot.count)
         }
-        return nil
+        ecrireAttente([], jeton: jeton)
+        return dernierCode
+    }
+
+    // MARK: File d'attente locale (#16)
+
+    static let verrouAttente = NSLock()
+    /// Le service accepte 100 événements par envoi (docs/api/openapi.yaml).
+    static let lotMax = 100
+    /// Au-delà, les plus anciens sont oubliés : un Mac hors ligne des semaines ne remplit pas le disque.
+    static let attenteMax = 500
+    /// Remplacés par le suivant : seul le plus récent de chaque type vaut d'être renvoyé.
+    static let remplacables: Set<String> = ["poste.signal", "poste.inventaire"]
+
+    static var fichierAttente: URL { AetherConfig.directory.appendingPathComponent("file-attente.json") }
+
+    /// Empreinte du jeton : une file écrite pour un autre jeton (Mac relié depuis à une autre entreprise)
+    /// n'est jamais envoyée avec celui-ci. Le jeton lui-même n'est pas écrit dans le fichier.
+    static func empreinte(_ jeton: String) -> String {
+        SHA256.hash(data: Data(jeton.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    static func lireAttente(jeton: String) -> [[String: Any]] {
+        guard let data = try? Data(contentsOf: fichierAttente), let f = json(data),
+              f["jeton"] as? String == empreinte(jeton) else { return [] }
+        return f["evenements"] as? [[String: Any]] ?? []
+    }
+
+    static func ecrireAttente(_ liste: [[String: Any]], jeton: String) {
+        guard !liste.isEmpty else {
+            try? FileManager.default.removeItem(at: fichierAttente)
+            return
+        }
+        // Un seul poste.signal et un seul poste.inventaire : les plus récents.
+        var vus = Set<String>()
+        var gardes: [[String: Any]] = []
+        for e in liste.reversed() {
+            let type = e["type"] as? String ?? ""
+            if remplacables.contains(type) {
+                if vus.contains(type) { continue }
+                vus.insert(type)
+            }
+            gardes.append(e)
+        }
+        let fichier: [String: Any] = ["jeton": empreinte(jeton), "evenements": Array(gardes.prefix(attenteMax).reversed())]
+        guard let data = try? JSONSerialization.data(withJSONObject: fichier) else { return }
+        try? FileManager.default.createDirectory(at: AetherConfig.directory, withIntermediateDirectories: true,
+                                                 attributes: [.posixPermissions: 0o700])
+        try? data.write(to: fichierAttente, options: .atomic)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: fichierAttente.path)
+    }
+
+    /// Nombre d'événements en attente d'envoi (affichage, diagnostic).
+    public static func enAttente(config: AetherConfig) -> Int {
+        guard let jeton = config.token else { return 0 }
+        verrouAttente.lock()
+        defer { verrouAttente.unlock() }
+        return lireAttente(jeton: jeton).count
     }
 
     public struct Commandes {

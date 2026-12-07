@@ -45,6 +45,7 @@ Dès que le Mac est relié, Claude Code passe par Aether. Toutes les 6 heures, l
 | Relier avec un code d'invitation | `--code LE-CODE` |
 | Un autre service que celui par défaut | `--serveur https://…` |
 | Ne pas toucher à Claude Code | `--sans-claude` |
+| Brancher aussi Cursor (Grok Build) et Codex dans un dossier de travail | `--dossier ~/Projets/client` (à répéter par dossier ; avec `--code`, puis `/hooks` dans Codex pour approuver) |
 | Pas de mise à jour automatique | `--sans-mise-a-jour` |
 | Une version précise | `--version v2026.12.06-12` |
 | Tout retirer | `--desinstaller` (le dirigeant est prévenu : « Aether arrêté ») |
@@ -82,6 +83,7 @@ AETHER_SERVEUR=http://localhost:4800 build/Aether.app/Contents/MacOS/AetherBar
 Ce qu'il faut savoir :
 
 - L'adresse du service est gardée dans `~/.aether/config.json` dès que le Mac est relié. **Délier** (menu Aether) la retire, avec le jeton du poste.
+- Réseau coupé ou service en panne : les événements du Mac (arrêt d'Aether, résultat d'une commande de la console…) attendent dans `~/.aether/file-attente.json` et partent avec le prochain envoi réussi. Le service ignore un événement déjà reçu, donc un renvoi ne fait pas de doublon. Seuls le dernier signal de vie et le dernier inventaire sont gardés ; au-delà de 500 événements, les plus anciens sont oubliés.
 - `scripts/build-mac.sh` remplace le hook installé par celui qu'on vient de compiler. Il reste en place jusqu'à la prochaine release.
 - Si Aether est aussi installé dans `/Applications`, deux icônes peuvent apparaître dans la barre de menus : quittez-en une.
 - Sur un Mac de développement, le plus simple est de ne pas activer les mises à jour automatiques (`--sans-mise-a-jour`), ou de ne pas installer par `curl` du tout.

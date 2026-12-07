@@ -14,6 +14,8 @@ const RAFRAICHIR_MS = 5000;
 
 /** Adresse ouverte par la notification : /decisions/<id> ou /ias/<id> (IA inconnue, #34). */
 const objetDemande = (chemin: string) => chemin.match(/\/(?:decisions|ias)\/([\w-]+)/)?.[1] ?? null;
+/** Adresse ouverte par la notification « C'est moi » : /connexion/<demande_id> (#21, service : PHONE_URL/connexion/…). */
+const connexionDemandee = (chemin: string) => chemin.match(/\/connexion\/([\w-]+)\/?$/)?.[1] ?? null;
 /** Adresse ouverte par l'alerte de rafale (#33) : /?tout-couper. */
 const toutCouperDemande = (url: string) => /[?&]tout-couper\b/.test(url);
 
@@ -22,6 +24,11 @@ export function App() {
   const api = useMemo(() => creerApi(BASE, () => jeton), [jeton]);
   const [moi, setMoi] = useState<{ personne: Personne; organisation: Organisation } | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
+  const [connexion, setConnexion] = useState<string | null>(() => connexionDemandee(location.pathname));
+  const connexionTraitee = useCallback(() => {
+    setConnexion(null);
+    history.replaceState(null, '', import.meta.env.BASE_URL);
+  }, []);
 
   const quitter = useCallback(() => {
     localStorage.removeItem(CLE_SESSION);
@@ -36,8 +43,21 @@ export function App() {
       .catch((e: ErreurApi) => (e.statut === 401 ? quitter() : setErreur(e.message)));
   }, [api, jeton, quitter]);
 
+  if (!jeton && connexion) {
+    return (
+      <Cadre>
+        <section className="ae-carte">
+          <h1 className="ae-titre">Connexion à confirmer</h1>
+          <p className="ae-discret">Ce téléphone n’est pas connecté à Aether : il ne peut pas confirmer cette connexion. Ouvrez l’alerte sur le téléphone où vous recevez d’habitude les demandes.</p>
+          <button className="ae-bouton ae-bouton--contour" type="button" onClick={connexionTraitee}>Se connecter sur ce téléphone</button>
+        </section>
+      </Cadre>
+    );
+  }
   if (!jeton) return <Connexion onConnecte={(j) => { localStorage.setItem(CLE_SESSION, j); setJeton(j); }} />;
   if (!moi) return <Cadre>{erreur ? <p role="alert">{erreur}</p> : <p className="ae-discret">Chargement…</p>}</Cadre>;
+  // « C'est moi » concerne le compte de la personne, quel que soit son rôle.
+  if (connexion) return <Cadre><ConfirmerConnexion api={api} demande={connexion} personne={moi.personne} onFini={connexionTraitee} /></Cadre>;
   if (!ROLES_DECIDEURS.includes(moi.personne.role)) {
     return (
       <Cadre>
@@ -141,7 +161,11 @@ function Decisions(props: { api: ReturnType<typeof creerApi>; personne: Personne
     const visible = () => document.visibilityState === 'visible' && charger();
     document.addEventListener('visibilitychange', visible);
     // Le service worker signale qu'une notification a été touchée alors que la page était ouverte.
-    const surMessage = (e: MessageEvent) => { if (e.data?.type === 'ouvrir') { setRafale(toutCouperDemande(String(e.data.url))); setFocus(objetDemande(String(e.data.url))); charger(); } };
+    const surMessage = (e: MessageEvent) => {
+      // « C'est moi » touché alors que la page était ouverte : elle passe sur la confirmation.
+      if (e.data?.type === 'ouvrir' && connexionDemandee(new URL(String(e.data.url), location.origin).pathname)) { location.assign(String(e.data.url)); return; }
+      if (e.data?.type === 'ouvrir') { setRafale(toutCouperDemande(String(e.data.url))); setFocus(objetDemande(String(e.data.url))); charger(); }
+    };
     navigator.serviceWorker?.addEventListener('message', surMessage);
     // Un rechargement de la page ne doit pas rouvrir la confirmation.
     if (toutCouperDemande(location.search)) history.replaceState(null, '', location.pathname);
@@ -231,6 +255,57 @@ function Decisions(props: { api: ReturnType<typeof creerApi>; personne: Personne
         </section>
       )}
     </Cadre>
+  );
+}
+
+/** « C'est moi » : une connexion à ce compte a été demandée sur un autre appareil (#21). */
+function ConfirmerConnexion(props: { api: ReturnType<typeof creerApi>; demande: string; personne: Personne; onFini: () => void }) {
+  const [etat, setEtat] = useState<'question' | 'envoi' | 'acceptee' | 'refusee' | 'expiree'>('question');
+  const [erreur, setErreur] = useState<string | null>(null);
+
+  async function repondre(accepter: boolean) {
+    setEtat('envoi');
+    setErreur(null);
+    try {
+      await props.api.confirmerConnexion(props.demande, accepter);
+      setEtat(accepter ? 'acceptee' : 'refusee');
+    } catch (e) {
+      if (e instanceof ErreurApi && e.statut === 404) setEtat('expiree');
+      else { setErreur((e as Error).message); setEtat('question'); }
+    }
+  }
+
+  if (etat === 'acceptee' || etat === 'refusee' || etat === 'expiree') {
+    const texte = {
+      acceptee: 'C’est confirmé. Vous pouvez revenir sur l’autre appareil : la connexion s’ouvre.',
+      refusee: 'Connexion refusée : personne n’est entré dans votre compte. Si vous ne savez pas qui a essayé, changez votre mot de passe.',
+      expiree: 'Cette demande a expiré ou a déjà reçu une réponse. Si c’est vous, relancez la connexion sur l’autre appareil.',
+    }[etat];
+    return (
+      <section className="ae-carte">
+        {etat === 'acceptee' && <span className="ae-statut ae-statut--ok">OK</span>}
+        <h1 className="ae-titre">{etat === 'refusee' ? 'Connexion refusée' : etat === 'expiree' ? 'Demande expirée' : 'Connexion confirmée'}</h1>
+        <p className="ae-discret" role="status">{texte}</p>
+        <button className="ae-bouton ae-bouton--contour" type="button" onClick={props.onFini}>Voir les demandes</button>
+      </section>
+    );
+  }
+
+  return (
+    <section className="ae-carte">
+      <h1 className="ae-titre">Est-ce bien vous ?</h1>
+      <p>Quelqu’un vient de saisir le mot de passe de {props.personne.email} pour ouvrir Aether sur un autre appareil.</p>
+      <p className="ae-discret">Si ce n’est pas vous, refusez : la connexion ne s’ouvrira pas.</p>
+      {erreur && <p role="alert" className="erreur">{erreur}</p>}
+      <div className="ae-alerte__actions">
+        <button className="ae-bouton ae-bouton--bloquer ae-bouton--large" type="button" disabled={etat === 'envoi'} onClick={() => repondre(false)}>
+          Ce n’est pas moi
+        </button>
+        <button className="ae-bouton ae-bouton--principal ae-bouton--large" type="button" disabled={etat === 'envoi'} onClick={() => repondre(true)}>
+          C’est moi
+        </button>
+      </div>
+    </section>
   );
 }
 

@@ -5,7 +5,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { creerApi, phraseDelai, phraseResultat, prenomDuPoste, revisable, delaiEcoule, type Decision } from '../src/api.ts';
+import { creerApi, ErreurApi, phraseDelai, phraseResultat, prenomDuPoste, revisable, delaiEcoule, type Decision } from '../src/api.ts';
 
 const PORT = 4800 + Math.floor(Math.random() * 1000) + 100;
 const BASE = `http://localhost:${PORT}`;
@@ -149,4 +149,36 @@ test('connexion : réponse sans jeton ni demande, erreur claire et aucune attent
   }) as typeof fetch;
   await assert.rejects(creerApi('https://exemple.test', () => null, faux).connexion('a@b.example', 'mot-de-passe'), /Réponse inattendue/);
   assert.deepEqual(appels, ['https://exemple.test/v1/auth/connexion']);
+});
+
+test('« C’est moi » : le téléphone refuse ou accepte une connexion demandée ailleurs', async () => {
+  const anonyme = creerApi(BASE, () => null);
+  const jeton = await anonyme.connexion('claire.morel@morel-expertise.example', 'demo-demo-demo', { pas_ms: 500, max_ms: 10_000 });
+  const telephone = creerApi(BASE, () => jeton);
+  const demander = async () => {
+    const r = await fetch(`${BASE}/v1/auth/connexion`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: 'claire.morel@morel-expertise.example', mot_de_passe: 'demo-demo-demo' }),
+    });
+    return ((await r.json()) as { demande_id: string }).demande_id;
+  };
+  const etat = async (id: string) => ((await (await fetch(`${BASE}/v1/auth/connexion/${id}`)).json()) as { etat: string; jeton?: string });
+
+  // « Ce n'est pas moi » : la connexion ne s'ouvre pas.
+  const refusee = await demander();
+  await telephone.confirmerConnexion(refusee, false);
+  assert.equal((await etat(refusee)).etat, 'refusee');
+
+  // « C'est moi » : l'autre appareil reçoit sa session.
+  const acceptee = await demander();
+  await telephone.confirmerConnexion(acceptee, true);
+  const ouverte = await etat(acceptee);
+  assert.equal(ouverte.etat, 'ouverte');
+  assert.ok(ouverte.jeton);
+});
+
+test('« C’est moi » : une demande expirée renvoie 404, que la page traduit en « Demande expirée »', async () => {
+  const faux = (async () => new Response(JSON.stringify({ erreur: 'Demande inconnue ou expirée' }), { status: 404 })) as typeof fetch;
+  await assert.rejects(creerApi('https://exemple.test', () => 'j', faux).confirmerConnexion('d-1', true), (e: ErreurApi) => e.statut === 404);
 });
