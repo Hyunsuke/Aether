@@ -43,3 +43,8 @@ iOS 16.4 ou plus récent ; la page doit être ajoutée à l'écran d'accueil et 
 - `/?tout-couper` (alerte de rafale, #33) : la confirmation « Tout couper » s'ouvre d'elle-même.
 - `/ias/<id>` (IA inconnue, #34) : la carte de l'IA passe en tête, avec « La retirer » et « Elle peut rester ».
   Les IA qui ont une correction (Ollama ouvert au réseau…) se règlent depuis la console.
+- `/connexion/<demande_id>` (« C'est moi », #21) : quelqu'un a saisi le mot de passe de la personne sur un autre appareil.
+  « C'est moi » ou « Ce n'est pas moi » appelle `POST /v1/auth/connexion/{id}/confirmer` avec la session du téléphone ;
+  une demande expirée (404) affiche « Demande expirée ». Ouverte sur un téléphone sans session, la page explique
+  qu'il faut l'ouvrir sur le téléphone habituel. Côté service, « C'est moi » reste coupé tant que
+  `CONFIRMATION_TELEPHONE=1` n'est pas posé (voir `backend/src/comptes.ts`).

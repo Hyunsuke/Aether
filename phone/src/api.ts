@@ -105,6 +105,9 @@ export function creerApi(base: string, jeton: () => string | null, fetchFn: type
     garderIa: (id: string) => appel<IA>('POST', `/v1/ias/${id}/valider`),
     /** « La retirer » : l'agent du poste arrête le programme. */
     retirerIa: (id: string) => appel<unknown>('POST', `/v1/ias/${id}/retirer`),
+    /** « C'est moi » (ou « Ce n'est pas moi ») pour une connexion demandée ailleurs : 404 si elle a expiré. */
+    confirmerConnexion: (demande_id: string, accepter: boolean) =>
+      appel<void>('POST', `/v1/auth/connexion/${encodeURIComponent(demande_id)}/confirmer`, { accepter }),
     clePublique: () => appel<{ cle: string }>('GET', '/v1/notifications/cle-publique'),
     abonner: (abonnement: unknown) => appel<void>('POST', '/v1/notifications/abonnements', abonnement),
   };
