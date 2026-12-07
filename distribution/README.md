@@ -45,6 +45,7 @@ Dès que le Mac est relié, Claude Code passe par Aether. Toutes les 6 heures, l
 | Relier avec un code d'invitation | `--code LE-CODE` |
 | Un autre service que celui par défaut | `--serveur https://…` |
 | Ne pas toucher à Claude Code | `--sans-claude` |
+| Brancher aussi Cursor (Grok Build) et Codex dans un dossier de travail | `--dossier ~/Projets/client` (à répéter par dossier ; avec `--code`, puis `/hooks` dans Codex pour approuver) |
 | Pas de mise à jour automatique | `--sans-mise-a-jour` |
 | Une version précise | `--version v2026.12.06-12` |
 | Tout retirer | `--desinstaller` (le dirigeant est prévenu : « Aether arrêté ») |

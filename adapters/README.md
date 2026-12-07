@@ -14,6 +14,8 @@ adapters/install-hooks.sh ~/AetherDemo
 
 Puis, dans Codex, tapez `/hooks` et **approuvez** le hook Aether.
 
+En une seule étape, à l'installation : `install.sh --code LE-CODE --dossier ~/AetherDemo` installe Aether, relie le Mac, branche Claude Code, puis Cursor et Codex dans ce dossier, avec les mêmes réglages que ce script. Gemini CLI n'est pas branché : ses hooks n'ont pas pu être testés (`docs/decisions/hooks-autres-agents.md`).
+
 Les hooks déjà présents dans `.cursor/hooks.json` et `.codex/hooks.json` sont gardés : le script n'ajoute que celui d'Aether. Le dossier est noté dans `~/.aether/dossiers-agents`, et `install.sh --desinstaller` y retire Aether. Sinon, le hook disparu ferait refuser toutes les actions de Cursor et Codex dans ce dossier.
 
 ## Ce que fait chaque agent

@@ -14,6 +14,8 @@
 #   --version <tag>         une version précise au lieu de la dernière
 #   --archive <zip>         installer depuis un Aether-mac.zip déjà téléchargé (tests, hors ligne)
 #   --sans-claude           ne pas brancher le hook sur Claude Code
+#   --dossier <chemin>      brancher aussi Cursor (Grok Build) et Codex dans ce dossier de travail
+#                           (à répéter pour plusieurs dossiers ; il faut un Mac relié, donc --code)
 #   --sans-mise-a-jour      pas de mise à jour automatique
 #   --sans-demarrage        ne pas lancer Aether à l'ouverture de session
 #   --mise-a-jour           mode utilisé par la mise à jour automatique : ne rien faire si déjà à jour
@@ -24,6 +26,7 @@
 #   aether-hook           → ~/.aether/bin/aether-hook
 #   configuration         → ~/.aether/config.json (adresse du service et jeton du poste)
 #   Claude Code           → ~/.claude/settings.json (hook PreToolUse ; copie de sauvegarde à côté)
+#   Cursor et Codex       → <dossier>/.cursor/hooks.json et <dossier>/.codex/hooks.json (avec --dossier)
 #   démarrage, mises à jour → ~/Library/LaunchAgents/fr.aether.*.plist
 #
 # Pourquoi curl et pas un téléchargement dans le navigateur : sans compte Apple Developer,
@@ -45,6 +48,7 @@ LABEL_APP="fr.aether.app"
 LABEL_MAJ="fr.aether.mise-a-jour"
 
 code="" serveur="" version="" archive=""
+dossiers=()
 claude=1 maj=1 demarrage=1 mode_maj=0 desinstaller=0
 
 dire() { printf '\033[1m→\033[0m %s\n' "$*"; }
@@ -60,6 +64,7 @@ while [ $# -gt 0 ]; do
     --version) version="${2:?--version demande une valeur}"; shift 2 ;;
     --archive) archive="${2:?--archive demande un fichier}"; shift 2 ;;
     --sans-claude) claude=0; shift ;;
+    --dossier) dossiers+=("${2:?--dossier demande un chemin}"); shift 2 ;;
     --sans-mise-a-jour) maj=0; shift ;;
     --sans-demarrage) demarrage=0; shift ;;
     --mise-a-jour) mode_maj=1; shift ;;
@@ -143,6 +148,51 @@ JXA
     done
   done < "$liste"
   rm -f "$liste"
+}
+
+# Branche Cursor (Grok Build) et Codex dans un dossier de travail, en gardant les hooks qui y sont déjà
+# (même règles que adapters/install-hooks.sh : « || exit 2 », failClosed pour Cursor, délai de 90 s).
+# Le dossier est noté dans ~/.aether/dossiers-agents pour que --desinstaller l'en retire.
+brancher_hooks_agents() { # brancher_hooks_agents <dossier>
+  local dossier fichier tmp commande paire
+  dossier="$(cd "$1" 2>/dev/null && pwd)" || { attention "Dossier introuvable : $1"; return 1; }
+  commande="'$AETHER_DIR/bin/aether-hook'"
+  for paire in "cursor:.cursor/hooks.json" "codex:.codex/hooks.json"; do
+    fichier="$dossier/${paire#*:}"
+    mkdir -p "$(dirname "$fichier")"
+    tmp="$(mktemp)"
+    if ! osascript -l JavaScript - "$fichier" "${paire%%:*}" "$commande" > "$tmp" <<'JXA'
+ObjC.import('Foundation');
+function run(argv) {
+  const [fichier, agent, binaire] = argv;
+  const texte = $.NSString.stringWithContentsOfFileEncodingError(fichier, $.NSUTF8StringEncoding, null);
+  const s = texte.isNil() || texte.js.trim() === '' ? {} : JSON.parse(texte.js);
+  s.hooks = s.hooks || {};
+  const commande = `${binaire} --agent ${agent} || exit 2`;
+  if (agent === 'cursor') {
+    s.version = s.version || 1;
+    const liste = (s.hooks.preToolUse || []).filter((m) => !JSON.stringify(m).includes('aether-hook'));
+    liste.push({ command: commande, timeout: 90, failClosed: true });
+    s.hooks.preToolUse = liste;
+  } else {
+    const liste = (s.hooks.PreToolUse || []).filter((m) => !JSON.stringify(m).includes('aether-hook'));
+    liste.push({ matcher: 'Bash|exec_command|apply_patch|mcp__.*', hooks: [{ type: 'command', command: commande, timeout: 90 }] });
+    s.hooks.PreToolUse = liste;
+  }
+  return JSON.stringify(s, null, 2);
+}
+JXA
+    then
+      rm -f "$tmp"
+      attention "$fichier n'est pas un JSON valide : il n'est pas modifié."
+      continue
+    fi
+    [ -f "$fichier" ] && [ ! -f "$fichier.aether-backup" ] && cp "$fichier" "$fichier.aether-backup"
+    mv "$tmp" "$fichier"
+  done
+  touch "$AETHER_DIR/dossiers-agents"
+  grep -qxF "$dossier" "$AETHER_DIR/dossiers-agents" || echo "$dossier" >> "$AETHER_DIR/dossiers-agents"
+  ok "Cursor et Codex → vérifiés par Aether dans $dossier"
 }
 
 # « Corriger pour moi » sur Ollama (app Mac) : une tâche qui remet OLLAMA_HOST=127.0.0.1 à chaque session.
@@ -340,6 +390,18 @@ if [ "$claude" = 1 ] && [ "$mode_maj" = 0 ]; then
   fi
 elif [ "$claude" = 0 ]; then
   rm -f "$AETHER_DIR/brancher-claude"
+fi
+
+# ---------------------------------------------------------------- Cursor et Codex (--dossier)
+
+# Comme pour Claude Code : seulement sur un Mac relié, sinon leur hook refuserait tout.
+if [ "${#dossiers[@]}" -gt 0 ] && [ "$mode_maj" = 0 ]; then
+  if [ -n "$jeton" ]; then
+    for d in "${dossiers[@]}"; do brancher_hooks_agents "$d" || true; done
+    attention "Dans Codex, tapez /hooks et approuvez le hook Aether : sans approbation, Codex l'ignore."
+  else
+    attention "Cursor et Codex ne sont pas branchés : reliez d'abord ce Mac (--code), puis relancez avec --dossier."
+  fi
 fi
 
 # ---------------------------------------------------------------- démarrage et mises à jour
